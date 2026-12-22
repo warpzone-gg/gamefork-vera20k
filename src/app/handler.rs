@@ -333,6 +333,10 @@ impl App {
         settings: &RetailOptionsProfile,
         size: PhysicalSize<u32>,
     ) {
+        // *(Warpzone fork)* Android steps its surface down
+        // mid-match (`warpzone::render_size`): the camera keeps the map area.
+        let screen = frontend.chrome.screen().clone();
+        let before = (renderer.render_width(&screen), renderer.render_height(&screen));
         renderer.resize_surface(size.width, size.height);
         // The frame-index wave is driven by wall-clock ticks and repaints every
         // frame, so a mid-flight resize simply lets it finish; no snap/cancel.
@@ -341,6 +345,13 @@ impl App {
             &mut frontend.main_menu,
         );
         Self::sync_zoom_pass(platform, renderer, settings);
+        if cfg!(target_os = "android") && screen == GameScreen::InGame {
+            crate::app::input::camera::keep_view_across_frame_resize(
+                &mut match_state.input,
+                before,
+                (renderer.render_width(&screen), renderer.render_height(&screen)),
+            );
+        }
         let frontend_view = frontend.presentation_view(match_state.session_mode());
         crate::app::presentation::sidebar_render::refresh_sidebar_projection(
             platform,
@@ -485,7 +496,7 @@ impl App {
         let config = renderer.gpu.config();
         if size.width == 0
             || size.height == 0
-            || (size.width, size.height) == (config.width, config.height)
+            || (size.width, size.height) == renderer.gpu.window_size()
         {
             return;
         }
@@ -2788,6 +2799,8 @@ impl App {
                         return;
                     }
                 }
+                // *(Warpzone fork)* a warp start resumes its save.
+                crate::app::warpzone::on_initialized(&mut state);
                 if let Some(session) = self.shell_capture.as_mut() {
                     session.prepare_state(
                         &mut crate::app::shell_capture_driver::EntryShellCaptureHost(&mut state),
@@ -3015,7 +3028,9 @@ impl ApplicationHandler for App {
             self.replay_request
                 .as_ref()
                 .map(|request| request.retail_dir.as_path()),
-            self.spawn_request.is_some() && Self::spawn_hidden_window_requested(),
+            (self.spawn_request.is_some() && Self::spawn_hidden_window_requested())
+                // *(Warpzone fork)* a warp standby starts hidden.
+                || crate::app::warpzone::standby_hidden(),
             self.mod_switch.as_ref(),
             self.spawn_request
                 .as_ref()
@@ -3279,8 +3294,26 @@ impl ApplicationHandler for App {
                     state.platform.window.request_redraw();
                     return;
                 }
+                // *(Warpzone fork)* a finger just above the command
+                // bar is the bar's; then the original sidebar's touch
+                // controls take their fingers first (`warpzone::touch_ui`).
+                #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+                let touch = &crate::app::warpzone::touch_ui::snap_to_command_bar(state, touch);
+                #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+                if let Some(events) = crate::app::warpzone::touch_ui::touch(state, touch) {
+                    state.match_state.input.set_cursor_from_touch(true);
+                    self.dispatching_touch = true;
+                    for event in events {
+                        self.window_event(event_loop, _id, event);
+                    }
+                    self.dispatching_touch = false;
+                    return;
+                }
                 let in_game = *state.frontend.chrome.screen() == GameScreen::InGame;
-                let scale = state.platform.window.scale_factor();
+                // *(Warpzone fork)* the surface may be smaller than
+                // the screen (`display_insets::render_scale`).
+                let scale = state.platform.window.scale_factor()
+                    * crate::util::display_insets::render_scale();
                 #[cfg(target_os = "android")]
                 if route_classic {
                     let now = Instant::now();
@@ -3333,6 +3366,11 @@ impl ApplicationHandler for App {
                     );
                     state.match_state.input.touch_mapper_mut().set_touch_hud(hud);
                 }
+                state
+                    .match_state
+                    .input
+                    .touch_mapper_mut()
+                    .follow_surface_scale(crate::util::display_insets::render_scale());
                 let output = state.match_state.input.touch_mapper_mut().translate(
                     touch,
                     Instant::now(),
@@ -3341,6 +3379,12 @@ impl ApplicationHandler for App {
                 );
                 // The pointer is the finger's until a real mouse moves again.
                 state.match_state.input.set_cursor_from_touch(true);
+                if output.cancel_press {
+                    // *(Warpzone fork)* A second finger took over the
+                    // select drag: its release finds no capture and no band, so
+                    // it gives no order.
+                    state.match_state.input.cancel_touch_press();
+                }
                 #[cfg(target_os = "android")]
                 {
                     let right = output.events.iter().flatten().any(|event| {
@@ -3523,6 +3567,18 @@ impl ApplicationHandler for App {
         }
 
         let Some(state) = &mut self.state else { return };
+        // *(Warpzone fork)* a splitscreen player's window takes no
+        // pointer from beside it: the pointer belongs to the window under it.
+        if crate::app::warpzone::split::foreign_pointer(state, &event) {
+            return;
+        }
+        // A frame drawn larger than the window (`GpuContext::set_min_frame`)
+        // takes the pointer in its own pixels.
+        let event = state.renderer.gpu.window_event_in_frame(event);
+        // *(Warpzone fork)* standby input and the warp menu.
+        if crate::app::warpzone::window_event(state, &event) {
+            return;
+        }
         use crate::app::loading::pump::CampaignButton;
         let consumed = match &event {
             WindowEvent::KeyboardInput {
@@ -4344,6 +4400,11 @@ impl ApplicationHandler for App {
                     }
                     super::shell_campaign::release_campaign_slider(&mut state.dialogs);
                 }
+                // *(Warpzone fork)* a splitscreen player's window
+                // plays on, with sound and cursor, without the focus: its
+                // controller is its input (`warpzone::split`).
+                #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+                let active = active || crate::app::warpzone::split::child_seat().is_some();
                 let rules_source = state.frontend.chrome.rules_source();
                 Self::set_window_active(
                     &mut state.platform,
@@ -4611,6 +4672,15 @@ impl ApplicationHandler for App {
                 }
             }
         }
+        // *(Warpzone fork)* controllers; captures keep sealed input.
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        let pad_wake = if self.shell_capture.is_none() && self.hidden_run.is_none() {
+            self.poll_gamepad(event_loop)
+        } else {
+            None
+        };
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let pad_wake: Option<std::time::Instant> = None;
         // A tick on the simulation thread has ended (its wake brought this
         // call): finish it, replay the window events it held, then service
         // the match at once, so the next tick leaves without waiting for a
@@ -4659,13 +4729,17 @@ impl ApplicationHandler for App {
             {
                 return;
             }
-            Self::follow_window_full_screen(
-                &mut state.platform,
-                &state.config,
-                &mut state.frontend,
-                &mut state.match_state.menus,
-                &mut state.settings,
-            );
+            // *(Warpzone fork)* a hidden standby keeps the player's
+            // display choice for its take-over.
+            if !crate::app::warpzone::standby_hidden() {
+                Self::follow_window_full_screen(
+                    &mut state.platform,
+                    &state.config,
+                    &mut state.frontend,
+                    &mut state.match_state.menus,
+                    &mut state.settings,
+                );
+            }
             #[cfg(target_os = "horizon")]
             Self::apply_horizon_touch_pan(
                 &state.platform,
@@ -4749,6 +4823,15 @@ impl ApplicationHandler for App {
                         state.frontend.main_menu.keyboard_dialog_slot_mut(),
                     )
                 },
+                // *(Warpzone fork)*
+                crate::app::warpzone::poll,
+                |state| {
+                    crate::app::match_files::poll(state);
+                    crate::app::match_files::holds(&state.match_state)
+                        .then(|| Instant::now() + std::time::Duration::from_millis(30))
+                },
+                crate::app::warpzone::bot_cheats::announce,
+                crate::app::warpzone::colour_added_houses,
                 |state| {
                     crate::app::persistence::commands::poll_autosave(
                         &state.platform,
@@ -5063,6 +5146,7 @@ impl ApplicationHandler for App {
             event_loop.set_control_flow(flow);
             return;
         }
+        let shell_scroll_wake = shell_scroll_wake.into_iter().chain(pad_wake).min();
         if self.shell_capture.is_some() || self.hidden_run.is_some() {
             // A callback already queued by the platform can arrive after the
             // completed one-shot capture requested exit. Never render it again.

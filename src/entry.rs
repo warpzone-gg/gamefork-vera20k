@@ -149,6 +149,16 @@ pub fn run(app_bundle: bool) -> Result<RunEnd> {
 }
 
 pub fn run_with_args(app_bundle: bool, args: impl IntoIterator<Item = OsString>) -> Result<RunEnd> {
+    // *(VERA, Warpzone fork)* The Warpzone account's save folder,
+    // before anything loads the config; a warp start replaces the arguments.
+    crate::app::warpzone::accounts::select_save_dir();
+    let warp = crate::app::warpzone::boot();
+    let args: Vec<OsString> = match &warp {
+        Some(_) => Vec::new(),
+        None => crate::app::warpzone::accounts::without_player_args(args.into_iter()),
+    };
+    // *(Warpzone fork)* the launcher's Watch of a `.wzreplay`.
+    let args = crate::app::warpzone::replays::watch_args(args)?;
     let (mod_switch, args) = crate::app::mods::take_switch(args.into_iter().collect())?;
     let launch_mode = parse_launch_args(args)?;
 
@@ -175,6 +185,13 @@ pub fn run_with_args(app_bundle: bool, args: impl IntoIterator<Item = OsString>)
         use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
         builder.with_activation_policy(ActivationPolicy::Prohibited);
     }
+    // *(Warpzone fork)* a splitscreen player's window goes into the
+    // one X11 window (`warpzone::split`), also on a Wayland desktop.
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
+    if crate::app::warpzone::split::embed_parent().is_some() {
+        use winit::platform::x11::EventLoopBuilderExtX11;
+        builder.with_x11();
+    }
     #[cfg(all(target_os = "macos", feature = "video"))]
     if matches!(&launch_mode, AppLaunchMode::ReplayVideo(_)) {
         use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
@@ -189,7 +206,7 @@ pub fn run_with_args(app_bundle: bool, args: impl IntoIterator<Item = OsString>)
     // from 62 FPS and 63 ticks a second to 9 and 0. Without raw input it stays at 62 and 63.
     event_loop.listen_device_events(winit::event_loop::DeviceEvents::Never);
 
-    run_with(launch_mode, app_bundle, event_loop, mod_switch)
+    run_with(launch_mode, app_bundle, event_loop, mod_switch, warp)
 }
 
 /// Both exits leave through the same WinMain shutdown (`0x006BE0EB`), which
@@ -216,7 +233,21 @@ pub fn run_with_loop(
     app_bundle: bool,
     event_loop: EventLoop<()>,
 ) -> Result<i32> {
-    run_with(launch_mode, app_bundle, event_loop, None).map(|end| end.status)
+    run_with(launch_mode, app_bundle, event_loop, None, None).map(|end| end.status)
+}
+
+/// *(Warpzone fork)* [`run_with_loop_and_entry`] with the Warpzone
+/// start (`warpzone::boot`): Android's warp starts and joins from the
+/// launcher.
+pub fn run_with_loop_warp(
+    launch_mode: AppLaunchMode,
+    app_bundle: bool,
+    event_loop: EventLoop<()>,
+    entry: Option<&str>,
+    warp: Option<crate::app::warpzone::Boot>,
+) -> Result<i32> {
+    let mod_switch = entry.and_then(crate::app::mods::launch_entry_switch);
+    run_with(launch_mode, app_bundle, event_loop, mod_switch, warp).map(|end| end.status)
 }
 
 /// [`run_with_loop`] for a launcher that hands over an entry, such as an
@@ -228,7 +259,7 @@ pub fn run_with_loop_and_entry(
     entry: Option<&str>,
 ) -> Result<i32> {
     let mod_switch = entry.and_then(crate::app::mods::launch_entry_switch);
-    run_with(launch_mode, app_bundle, event_loop, mod_switch).map(|end| end.status)
+    run_with(launch_mode, app_bundle, event_loop, mod_switch, None).map(|end| end.status)
 }
 
 fn run_with(
@@ -236,6 +267,7 @@ fn run_with(
     app_bundle: bool,
     event_loop: EventLoop<()>,
     mut mod_switch: Option<crate::app::mods::ModSwitch>,
+    warp: Option<crate::app::warpzone::Boot>,
 ) -> Result<RunEnd> {
     // Android reaches here without `main`; on the desktop `main` started it.
     #[cfg(not(target_arch = "wasm32"))]
@@ -243,7 +275,7 @@ fn run_with(
     // A player started this launch and may have no console: a failure that
     // ends it shows a message box. Spawn, replay and capture launches come
     // from other programs and scripts, which must never wait on a click.
-    if matches!(launch_mode, AppLaunchMode::Interactive(_)) {
+    if warp.is_none() && matches!(launch_mode, AppLaunchMode::Interactive(_)) {
         crate::app::system_dialog::enable_fatal_messages();
         // Those messages read in the system's language until the settings
         // folder's choice loads (`initialize`).
@@ -262,6 +294,28 @@ fn run_with(
     // are deliberately left ungated so parallel captures still run —
     // VERA-internal exemption, native has no capture mode.
     let _instance_guard = match &launch_mode {
+        // *(Warpzone fork)* A warp start may follow the VERA it
+        // replaces by moments: wait for it, then go on without the gate
+        // rather than lose the switch.
+        _ if warp.is_some() => {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                match crate::util::single_instance::acquire(crate::app::WINDOW_TITLE) {
+                    crate::util::single_instance::SingleInstance::Acquired(guard) => {
+                        break Some(guard);
+                    }
+                    crate::util::single_instance::SingleInstance::AlreadyRunning
+                        if std::time::Instant::now() < deadline =>
+                    {
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                    crate::util::single_instance::SingleInstance::AlreadyRunning => {
+                        log::warn!("Warpzone: another VERA20k still runs; starting anyway");
+                        break None;
+                    }
+                }
+            }
+        }
         AppLaunchMode::Interactive(_) | AppLaunchMode::Spawn(_) | AppLaunchMode::Replay(_) => {
             match crate::util::single_instance::acquire(crate::app::WINDOW_TITLE) {
                 crate::util::single_instance::SingleInstance::Acquired(guard) => Some(guard),
@@ -291,6 +345,9 @@ fn run_with(
     let mut app: crate::app::App = match launch_mode {
         AppLaunchMode::Exit(_) => {
             unreachable!("a startup exit returned above")
+        }
+        AppLaunchMode::Interactive(options) if warp.is_some() => {
+            crate::app::warpzone::app(warp.as_ref().expect("warp"), options)?
         }
         AppLaunchMode::Interactive(options) => {
             // Pass the parsed process policy to its consumers: options,
@@ -365,6 +422,11 @@ pub fn finish(result: Result<RunEnd>) -> Result<i32> {
         && let Some(restart) = restart
     {
         crate::app::restart::start_again(restart);
+    }
+    // *(VERA, Warpzone fork)* The Warpzone launcher takes a
+    // non-zero exit for a crash; its lobby only needs the match to end.
+    if std::env::var_os("WARPZONE_LAUNCHED").is_some() {
+        return Ok(0);
     }
     // docs/en/spawn.md: a `-SPAWN` launch exits with its result's status.
     Ok(status)

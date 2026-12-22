@@ -1468,6 +1468,42 @@ impl Simulation {
                     *entity_id,
                 ))
             }
+            Command::SetHouseControl {
+                house,
+                control,
+                sender,
+            } => CommandRefusal::Other.unless(self.apply_house_control(
+                *house,
+                *control,
+                *sender,
+                rules,
+                frame_effects,
+            )),
+            Command::SetMatchRule { rule, value } => CommandRefusal::Other
+                .unless(self.apply_match_rule(*rule, *value, rules, frame_effects)),
+            Command::SetAttackMoveBuildings { on } => {
+                let owner = self.interner.key_id(command_owner).ok_or(CommandRefusal::Other)?;
+                let house = self.houses.get_mut(&owner).ok_or(CommandRefusal::Other)?;
+                house.set_attack_move_buildings(*on);
+                Ok(())
+            }
+            Command::MatchFile { action, id, text } => {
+                CommandRefusal::Other.unless(self.request_match_file(*action, *id, text))
+            }
+            Command::AddHouse {
+                country,
+                ally,
+                control,
+                sender,
+            } => CommandRefusal::Other.unless(self.add_house(
+                *country,
+                *ally,
+                *control,
+                *sender,
+                rules,
+                overlay_registry,
+                frame_effects,
+            )),
             Command::CycleProducerFocus { category } => {
                 CommandRefusal::Other.unless(production::cycle_active_producer_for_owner_category(
                     self.playfield_bounds(),
@@ -1867,9 +1903,18 @@ impl Simulation {
                 let sender = executing_sender(&self.session, &self.houses, sender, owner);
                 // VERA shared control: a House another player still controls
                 // stays in the game; only this sender leaves.
-                let house_left = !sender.is_some_and(|sender| {
-                    house_keeps_other_sender(&self.session, &self.houses, owner, sender)
-                });
+                let muted = sender.is_some_and(|sender| self.session.sender_muted(sender));
+                let mut house_left = !muted
+                    && !sender.is_some_and(|sender| {
+                        house_keeps_other_sender(&self.session, &self.houses, owner, sender)
+                    });
+                // VERA house control: with a departed-House control the House
+                // is handed over and stays in the game.
+                if house_left && let Some(control) = self.session.departed_house_control() {
+                    let index = self.houses.index_of(owner).unwrap_or(0) as u8;
+                    self.apply_house_control(index, control, -1, rules, frame_effects);
+                    house_left = false;
+                }
                 // Execute_DoList's EXIT block (0x0064C7BF..0x0064C862), for
                 // every sender: House+0x248, then Flag_To_Die when no other
                 // human House is undefeated (0x005E2BA0).
@@ -2040,9 +2085,21 @@ impl Simulation {
                     return Err(CommandRefusal::Other);
                 }
                 // VERA shared control: a House another player still controls
-                // survives losing one of them.
-                if !house_keeps_other_sender(&self.session, &self.houses, owner, source) {
-                    flag_house_to_die(&mut self.houses, self.session.binary_frame(), owner);
+                // survives losing one of them. VERA house control: a muted
+                // sender commands nothing, and with a departed-House control
+                // the House is handed over instead of dying.
+                if !self.session.sender_muted(source)
+                    && !house_keeps_other_sender(&self.session, &self.houses, owner, source)
+                {
+                    match self.session.departed_house_control() {
+                        Some(control) => {
+                            let index = self.houses.index_of(owner).unwrap_or(0) as u8;
+                            self.apply_house_control(index, control, -1, rules, frame_effects);
+                        }
+                        None => {
+                            flag_house_to_die(&mut self.houses, self.session.binary_frame(), owner);
+                        }
+                    }
                 }
                 // REMOVEPLAYER is synchronized source loss, distinct from
                 // DESTRUCT/defeat: a connected WOL observer remains a publisher.

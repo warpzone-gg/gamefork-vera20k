@@ -514,37 +514,149 @@ pub enum AiDifficulty {
     Normal,
     /// Westwood Brutal, using the match's original Hard rules.
     Hard,
+    /// *(VERA, Warpzone fork)* The Vanguard Rust bot
+    /// ([`crate::sim::bot`]) plays the slot instead of the stock AI. The
+    /// House is created as a Normal computer slot (name, colour, start) and
+    /// handed to the bot before Post_Map_Init's computer money
+    /// (`Simulation::install_launch_bot`).
+    Vanguard,
+    /// *(VERA, Warpzone fork)* The CnCNet client's custom AIs at
+    /// Hard ("Brutal"): a stock Hard House, and the match loads the AI's
+    /// map-code INI from `INI/Game Options/AI/` ([`Self::map_code`],
+    /// `app::map_code`), as the client's "AI Modifier" does. The INI holds
+    /// for every computer House of the match.
+    CncBrutal,
+    CncExtreme,
+    CncNightmare,
+    /// *(VERA, Warpzone fork)* The Marshal Rust bot
+    /// ([`crate::sim::bot::marshal`]): created and handed over like
+    /// [`Self::Vanguard`].
+    Marshal,
     /// Adaptive VERA commander. Its native difficulty index remains Hard.
+    /// *(Warpzone fork)* After the fork's rows, so their variant
+    /// numbers in saves stay.
     Vera,
 }
 
 impl AiDifficulty {
     /// Room and launcher identifiers. Keep the three original codes stable.
+    /// *(Warpzone fork)* The fork's rows keep their codes 3..7
+    /// ([`Self::as_i32`]), which its spawn files and warp state carry, so
+    /// upstream's VERA commander is 8 here.
     pub const fn seat_code(self) -> i32 {
         match self {
-            Self::Vera => 3,
+            Self::Vera => 8,
             _ => self.as_i32(),
         }
     }
 
     pub const fn from_seat_code(code: i32) -> Option<Self> {
         match code {
-            0 => Some(Self::Hard),
-            1 => Some(Self::Normal),
-            2 => Some(Self::Easy),
-            3 => Some(Self::Vera),
-            _ => None,
+            8 => Some(Self::Vera),
+            _ => Self::from_i32(code),
         }
     }
 
     /// The native difficulty tables still have only three entries.
+    /// *(Warpzone fork)* The fork's rows carry 3..7, past the
+    /// stock range ([`Self::stock`] is the difficulty their House plays).
     pub const fn as_i32(self) -> i32 {
         match self {
             Self::Hard | Self::Vera => 0,
             Self::Normal => 1,
             Self::Easy => 2,
+            Self::Vanguard => 3,
+            Self::CncBrutal => 4,
+            Self::CncExtreme => 5,
+            Self::CncNightmare => 6,
+            Self::Marshal => 7,
         }
     }
+
+    /// [`Self::as_i32`] back (0..=7), else `None`.
+    pub const fn from_i32(value: i32) -> Option<Self> {
+        Some(match value {
+            0 => Self::Hard,
+            1 => Self::Normal,
+            2 => Self::Easy,
+            3 => Self::Vanguard,
+            4 => Self::CncBrutal,
+            5 => Self::CncExtreme,
+            6 => Self::CncNightmare,
+            7 => Self::Marshal,
+            _ => return None,
+        })
+    }
+
+    /// *(Warpzone fork)* The network setup's Player column item
+    /// for one of the fork's rows (Vanguard 9, the CnCNet custom AIs
+    /// 10..12, Marshal 13); 8 is upstream's VERA AI.
+    pub const fn network_row(self) -> i32 {
+        6 + self.as_i32()
+    }
+
+    /// [`Self::network_row`] back.
+    pub const fn from_network_row(row: i32) -> Option<Self> {
+        if row < 9 {
+            return None;
+        }
+        Self::from_i32(row - 6)
+    }
+
+    /// The VERA rows past the stock three, in menu order.
+    pub const EXTRA: [Self; 5] = [
+        Self::Marshal,
+        Self::Vanguard,
+        Self::CncBrutal,
+        Self::CncExtreme,
+        Self::CncNightmare,
+    ];
+
+    /// The stock difficulty the slot's House is created with.
+    pub const fn stock(self) -> Self {
+        match self {
+            Self::Vanguard | Self::Marshal => Self::Normal,
+            Self::CncBrutal | Self::CncExtreme | Self::CncNightmare => Self::Hard,
+            other => other,
+        }
+    }
+
+    /// A VERA row's name (the stock rows use the string table).
+    pub const fn extra_label(self) -> &'static str {
+        match self {
+            Self::Vanguard => "Vanguard",
+            Self::Marshal => "Marshal",
+            Self::CncBrutal => "Brutal AI",
+            Self::CncExtreme => "Extreme AI",
+            Self::CncNightmare => "Nightmare AI",
+            Self::Easy => "Easy",
+            Self::Normal => "Normal",
+            Self::Hard => "Hard",
+            Self::Vera => "VERA AI",
+        }
+    }
+
+    /// The custom AI's map-code INI under `INI/Game Options/`, if any.
+    pub const fn map_code(self) -> Option<&'static str> {
+        match self {
+            Self::CncBrutal => Some("AI/Brutal AI.ini"),
+            Self::CncExtreme => Some("AI/Extreme AI.ini"),
+            Self::CncNightmare => Some("AI/Extreme AI Beta.ini"),
+            _ => None,
+        }
+    }
+
+    /// *(Warpzone fork)* The tag of a custom AI's scripting in a
+    /// match that mixes AI kinds (`map::map_code::session_patches`).
+    pub const fn profile_tag(self) -> &'static str {
+        match self {
+            Self::CncBrutal => "BRU",
+            Self::CncExtreme => "EXT",
+            Self::CncNightmare => "NM",
+            _ => crate::map::map_code::STOCK_TAG,
+        }
+    }
+
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -585,11 +697,31 @@ pub struct SkirmishLaunchOptions {
     /// Left out while off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub extra_upgrade_crates: bool,
+    /// VERA's Promotion Upgrades ([`GameOptions::promotion_upgrades`]): the
+    /// factor in percent, 0 while off. Left out while off.
+    #[serde(default, skip_serializing_if = "is_zero_u16")]
+    pub promotion_upgrades: u16,
     pub ally_change_allowed: bool,
     /// VERA's room bans. Left out when empty, so a room without bans sends
     /// the same options as before them.
     #[serde(default, skip_serializing_if = "RoomBans::is_empty")]
     pub bans: RoomBans,
+    /// *(VERA, Warpzone fork)* The CnCNet client's map-code game
+    /// options: INI files under `INI/Game Options/`, merged over the map in
+    /// this order (`app::map_code`). Left out when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub map_code: Vec<String>,
+    /// *(VERA, Warpzone fork)* Who takes the House of a network
+    /// player who drops (`sim::house_control`), set on every peer before the
+    /// first frame; `None`: gamemd's own, the House goes. Left out when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Encoded as `sim::house_control::HouseControl::encode` does (kind, arg):
+    /// that type lives above this crate.
+    pub departed: Option<(u8, u8)>,
+    /// *(VERA, Warpzone fork)* The setup's extra rules
+    /// (`sim::game_options::WarpRules`). Left out at their defaults.
+    #[serde(default, skip_serializing_if = "is_default_warp_rules")]
+    pub warp_rules: crate::sim::game_options::WarpRules,
     /// VERA's room Teams setting: how many teams the room seats its players
     /// on ([`ROOM_TEAMS`]), or `None` for Off. The match reads it only to
     /// start players who share bases together ([`SkirmishLaunchSession::shares_bases`]).
@@ -765,8 +897,12 @@ impl Default for SkirmishLaunchOptions {
             no_harvester_auto_attack: defaults.no_harvester_auto_attack,
             upgrade_crate_limit: defaults.upgrade_crate_limit,
             extra_upgrade_crates: defaults.extra_upgrade_crates,
+            promotion_upgrades: defaults.promotion_upgrades,
             ally_change_allowed: defaults.ally_change_allowed,
             bans: RoomBans::default(),
+            map_code: Vec::new(),
+            departed: None,
+            warp_rules: Default::default(),
             teams: None,
             auto_balance: false,
             queue: Vec::new(),
@@ -805,8 +941,12 @@ impl SkirmishLaunchOptions {
             no_harvester_auto_attack: options.no_harvester_auto_attack,
             upgrade_crate_limit: options.upgrade_crate_limit,
             extra_upgrade_crates: options.extra_upgrade_crates,
+            promotion_upgrades: options.promotion_upgrades,
             ally_change_allowed: options.ally_change_allowed,
             bans: options.bans,
+            map_code: Vec::new(),
+            departed: None,
+            warp_rules: Default::default(),
             teams: None,
             auto_balance: false,
             queue: Vec::new(),
@@ -831,6 +971,7 @@ impl SkirmishLaunchOptions {
             no_harvester_auto_attack: self.no_harvester_auto_attack,
             upgrade_crate_limit: self.upgrade_crate_limit,
             extra_upgrade_crates: self.extra_upgrade_crates,
+            promotion_upgrades: self.promotion_upgrades,
             ally_change_allowed: self.ally_change_allowed,
             bans: self.bans,
             starting_credits: self.starting_credits,
@@ -839,8 +980,13 @@ impl SkirmishLaunchOptions {
             game_speed: self.game_speed,
             ai_difficulty: self.default_ai_difficulty,
             ai_players,
+            warp: self.warp_rules,
         }
     }
+}
+
+pub fn is_default_warp_rules(rules: &crate::sim::game_options::WarpRules) -> bool {
+    *rules == crate::sim::game_options::WarpRules::default()
 }
 
 /// The options VERA's game room adds to gamemd's: Destroyable Bridges,
@@ -873,6 +1019,9 @@ pub struct SessionOptions {
     pub upgrade_crate_limit: u16,
     /// VERA's Extra Upgrade Crates ([`GameOptions::extra_upgrade_crates`]).
     pub extra_upgrade_crates: bool,
+    /// VERA's Promotion Upgrades ([`GameOptions::promotion_upgrades`]): the
+    /// factor in percent, 0 while off.
+    pub promotion_upgrades: u16,
 }
 
 /// C2's Short Game click (`Dialog0xC2__DlgProc`, `0x0078FB8D..0x0078FBB0`):
@@ -927,6 +1076,7 @@ impl SkirmishLaunchOptions {
             no_harvester_auto_attack: self.no_harvester_auto_attack,
             upgrade_crate_limit: self.upgrade_crate_limit,
             extra_upgrade_crates: self.extra_upgrade_crates,
+            promotion_upgrades: self.promotion_upgrades,
         }
     }
 
@@ -939,6 +1089,7 @@ impl SkirmishLaunchOptions {
         self.no_harvester_auto_attack = session.no_harvester_auto_attack;
         self.upgrade_crate_limit = session.upgrade_crate_limit;
         self.extra_upgrade_crates = session.extra_upgrade_crates;
+        self.promotion_upgrades = session.promotion_upgrades;
     }
 }
 
@@ -1495,6 +1646,54 @@ impl ShellRandomAssignmentState {
 }
 
 impl SkirmishLaunchSession {
+    /// *(VERA)* Every map-code INI this match loads: the game options', then
+    /// each custom AI's once, in row order.
+    pub fn map_code_files(&self) -> Vec<String> {
+        let mut files = self.options.map_code.clone();
+        for ai in &self.opponents {
+            if let Some(file) = ai.difficulty.map_code()
+                && !files.iter().any(|f| f == file)
+            {
+                files.push(file.to_owned());
+            }
+        }
+        files
+    }
+
+    /// *(Warpzone fork)* Whether the AI rows mix AI kinds (a custom
+    /// AI beside another one or beside the stock AI): then each custom AI's
+    /// scripting stays with its own Houses (`map::map_code::session_patches`).
+    pub fn mixed_ai_profiles(&self) -> bool {
+        let kinds: std::collections::BTreeSet<&str> = self
+            .opponents
+            .iter()
+            .map(|ai| ai.difficulty.profile_tag())
+            .collect();
+        kinds.len() > 1
+    }
+
+    /// *(Warpzone fork)* Each custom AI kind of the AI rows once, in
+    /// row order: its tag and map-code file.
+    pub fn ai_profiles(&self) -> Vec<(&'static str, &'static str)> {
+        let mut out: Vec<(&'static str, &'static str)> = Vec::new();
+        for ai in &self.opponents {
+            if let Some(file) = ai.difficulty.map_code()
+                && !out.iter().any(|(_, f)| *f == file)
+            {
+                out.push((ai.difficulty.profile_tag(), file));
+            }
+        }
+        out
+    }
+
+    /// *(Warpzone fork)* The personality of AI row `index` in a
+    /// match that mixes AI kinds.
+    pub fn ai_commander(&self, index: usize) -> Option<String> {
+        let ai = self.opponents.get(index)?;
+        self.mixed_ai_profiles()
+            .then(|| crate::map::map_code::profile_personality(ai.difficulty.profile_tag()))
+    }
+
     /// A fresh setup. The physical House constructors follow its current seats.
     pub fn from_rows(
         mode: SkirmishLaunchMode,
@@ -1532,9 +1731,11 @@ impl SkirmishLaunchSession {
         if self.previous_vera_slots.contains(&slot) || self.legacy_commander_slots.contains(&slot) {
             return AiProfile::Vera;
         }
-        match opponent.difficulty {
-            AiDifficulty::Easy | AiDifficulty::Normal | AiDifficulty::Hard => AiProfile::Original,
+        // *(Warpzone fork)* the fork's rows play as the stock
+        // difficulty their House is created with.
+        match opponent.difficulty.stock() {
             AiDifficulty::Vera => AiProfile::Adaptive,
+            _ => AiProfile::Original,
         }
     }
 
@@ -2030,7 +2231,12 @@ pub fn battle_session(
                 difficulty,
             })
             .collect(),
-        SkirmishLaunchOptions::default(),
+        // VERA (Warpzone branch): `VERA_ARENA_CRATES=1` turns crates on for
+        // ai-arena runs (the bots' crate chores).
+        SkirmishLaunchOptions {
+            crates: std::env::var_os("VERA_ARENA_CRATES").is_some(),
+            ..SkirmishLaunchOptions::default()
+        },
     )
 }
 
@@ -2561,3 +2767,46 @@ mod tests {
         assert!(!session.shares_start(&session.humans[0]));
     }
 }
+
+// *(VERA, Warpzone fork)* moved here from `map::map_code`, which
+// sits below this crate.
+/// The map-code INIs of a launch, read in order. When the match mixes AI
+/// kinds (Jan, 2026-11-11: "the brutal AI against CnCNet's Extreme AI and
+/// the Nightmare AI in one game"), each custom AI file keeps its scripting to
+/// its own Houses: its task forces, scripts, team types and AI triggers get
+/// a `~<tag>` suffix ([`tag_ai_profile`]), and a personality per kind lets
+/// its Houses draw only their own triggers (`TriggerTag=`), the stock AI's
+/// Houses only the untagged ones; the files' `[General]` difficulty rows
+/// (`rules::personality::PERSONAL_ROWS`: team delays, start money, ...) go
+/// to the personality. Everything else in the files (unit keys, `[AI]`) stays
+/// shared, merged in row order, as before.
+pub fn session_patches(
+    ra2_dir: &std::path::Path,
+    session: &SkirmishLaunchSession,
+) -> anyhow::Result<Vec<crate::rules::ini_parser::IniFile>> {
+    use crate::map::map_code::{STOCK_TAG, patches, profile_personality, tag_ai_profile};
+    if !session.mixed_ai_profiles() {
+        return patches(ra2_dir, &session.map_code_files());
+    }
+    let mut out = patches(ra2_dir, &session.options.map_code)?;
+    let mut registry = String::from("[AIPersonalities]\n");
+    let mut sections = String::new();
+    let mut add = |n: usize, tag: &str, body: &str| {
+        let name = profile_personality(tag);
+        registry.push_str(&format!("VeraAI{n}={name}\n"));
+        sections.push_str(&format!("[{name}]\nTriggerTag={tag}\n{body}\n"));
+    };
+    add(0, STOCK_TAG, "");
+    for (n, (tag, file)) in session.ai_profiles().into_iter().enumerate() {
+        let Some(ini) = patches(ra2_dir, &[file.to_owned()])?.pop() else {
+            continue;
+        };
+        let (tagged, body) = tag_ai_profile(&ini, tag);
+        out.push(tagged);
+        add(n + 1, tag, &body);
+    }
+    log::info!("Map code: AI profiles kept to their own Houses\n{registry}{sections}");
+    out.push(crate::rules::ini_parser::IniFile::from_str(&format!("{registry}\n{sections}")));
+    Ok(out)
+}
+

@@ -44,6 +44,7 @@ pub mod app {
     #[cfg(feature = "video")]
     pub use vera20k_app_leaf::app::replay_audio;
     pub use vera20k_app_leaf::app::{
+        warpzone_hooks,
         PlatformState, audio_runtime, cheat_panel, config, maps, process_assets, process_random,
         renderer_state, shell_route, shell_rules, state, strings, types,
     };

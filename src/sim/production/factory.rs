@@ -1340,6 +1340,41 @@ impl FactoryRegistry {
         }
     }
 
+    /// *(VERA, Warpzone map carry)* The House factory's freshly started
+    /// build takes the progress and unpaid balance it had on the old map:
+    /// finished, it waits for delivery as `step_all` leaves it; `held`, it
+    /// stops as the player's hold does ([`Factory::suspend`]). No gamemd
+    /// body; RNG/detach: none.
+    pub(crate) fn carry_progress(
+        &mut self,
+        owner: InternedId,
+        category: ProductionCategory,
+        progress: u16,
+        balance: i32,
+        held: bool,
+        frame: u32,
+    ) -> bool {
+        let Some(f) = self
+            .factories
+            .get_mut(&FactoryHolder::House(owner, category))
+            .filter(|f| f.object.is_some())
+        else {
+            return false;
+        };
+        f.progress = progress.min(PRODUCTION_STEPS);
+        f.balance = balance.max(0);
+        f.changed = true;
+        if f.progress == PRODUCTION_STEPS {
+            f.balance = 0;
+            f.suspended = true;
+            f.step_rate_frames = 0;
+            f.step_timer = CdTimer::started(frame as i32, 0);
+        } else if held {
+            f.suspend(true, frame);
+        }
+        true
+    }
+
     /// `FactoryClass::StartProduction @ 0x004C9C70` for a PRODUCE that is not
     /// a resume. With no factory for `(owner, category)` or an idle one, arm
     /// the active build (object held, progress 0, balance seeded from `cost`).

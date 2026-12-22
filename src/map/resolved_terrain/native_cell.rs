@@ -764,6 +764,37 @@ impl SharedCellDummy {
             .store(SHARED_DUMMY_DEFAULT_SMUDGE, Ordering::Relaxed);
     }
 
+    /// *(VERA, Warpzone fork)* Every word of the process object,
+    /// for a spectator's copy of a running match: a save does not carry it
+    /// (a load adopts only the post-Resize fields), and the host's lookups
+    /// left their marks in it (`app::warpzone::watch`).
+    pub fn live_words(&self) -> [u64; 8] {
+        let s = &self.state;
+        [
+            self.cell_word(),
+            s.land_type.load(Ordering::Relaxed) as u32 as u64,
+            u64::from(s.raw_flags.load(Ordering::Relaxed)),
+            s.native_anchor.load(Ordering::Relaxed),
+            s.overlay.load(Ordering::Relaxed),
+            s.smudge.load(Ordering::Relaxed),
+            s.tube_index.load(Ordering::Relaxed) as u16 as u64,
+            u64::from(s.neighbor_count.load(Ordering::Relaxed)),
+        ]
+    }
+
+    /// *(VERA)* The inverse of [`Self::live_words`].
+    pub fn set_live_words(&self, words: [u64; 8]) {
+        let s = &self.state;
+        self.update_cell_word(|_| words[0]);
+        s.land_type.store(words[1] as u32 as i32, Ordering::Relaxed);
+        s.raw_flags.store(words[2] as u32, Ordering::Relaxed);
+        s.native_anchor.store(words[3], Ordering::Relaxed);
+        s.overlay.store(words[4], Ordering::Relaxed);
+        s.smudge.store(words[5], Ordering::Relaxed);
+        s.tube_index.store(words[6] as u16 as i16, Ordering::Relaxed);
+        s.neighbor_count.store(words[7] as u8, Ordering::Relaxed);
+    }
+
     pub fn snapshot(&self) -> SharedCellDummySnapshot {
         let packed = self.cell_word();
         SharedCellDummySnapshot {

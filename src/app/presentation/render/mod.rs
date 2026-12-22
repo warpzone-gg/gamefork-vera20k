@@ -1874,11 +1874,24 @@ fn upload_to_gpu(
                 state.frontend.screen,
                 state.match_state.input,
             ) {
-                Some(raster) => ui
-                    .software_cursor
-                    .iter()
-                    .map(|quad| raster.quad(*quad))
-                    .collect(),
+                // *(Warpzone fork)* whole window pixels.
+                Some(raster) => {
+                    let hotspot = ui.software_cursor_draw.and_then(|draw| {
+                        crate::app::presentation::ui_overlays::software_cursor_hotspot(
+                            &state.match_state.match_presentation,
+                            draw,
+                        )
+                    });
+                    ui.software_cursor
+                        .iter()
+                        .map(|quad| match hotspot {
+                            Some(hotspot) => crate::app::presentation::ui_overlays::crisp_window_cursor(
+                                raster, *quad, hotspot,
+                            ),
+                            None => raster.quad(*quad),
+                        })
+                        .collect()
+                }
                 None => ui.software_cursor.as_slice().into(),
             }
         };

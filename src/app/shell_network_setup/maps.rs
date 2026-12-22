@@ -363,7 +363,8 @@ pub fn transfer_actions(
                     process_assets,
                     resource,
                 )?;
-                let settings_dir = game_config.map(|config| config.paths.settings_dir());
+                // *(Warpzone fork)* maps stay machine-wide.
+                let settings_dir = game_config.map(|config| config.paths.machine_settings_dir());
                 pending =
                     transfers.provide_local_source(settings_dir, session, process_assets, local)?;
             }

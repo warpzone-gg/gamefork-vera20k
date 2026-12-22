@@ -186,6 +186,21 @@ impl ProductionState {
         self.factories.pointer_expired(id)
     }
 
+    /// *(VERA, Warpzone map carry)* [`FactoryRegistry::carry_progress`] for
+    /// the House factory of `owner`'s `category`.
+    pub fn carry_progress(
+        &mut self,
+        owner: InternedId,
+        category: ProductionCategory,
+        progress: u16,
+        balance: i32,
+        held: bool,
+        frame: u32,
+    ) -> bool {
+        self.factories
+            .carry_progress(owner, category, progress, balance, held, frame)
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub fn factories_mut(&mut self) -> &mut FactoryRegistry {
         self.factories_mut_for_test()

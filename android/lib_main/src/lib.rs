@@ -88,6 +88,33 @@ fn display_insets() -> vera20k::util::display_insets::Insets {
     .unwrap_or_default()
 }
 
+/// *(Warpzone fork)* Surface pixels per screen pixel
+/// (`VeraActivity.renderScale`, `display_insets::render_scale`).
+fn render_scale() -> f64 {
+    with_activity(|env, activity| {
+        env.call_method(activity, "renderScale", "()F", &[])
+            .and_then(|value| value.f())
+            .map(f64::from)
+            .unwrap_or(1.0)
+    })
+    .unwrap_or(1.0)
+}
+
+/// *(Warpzone fork)* One step smaller surface
+/// (`VeraActivity.lowerRenderSize`, `app::warpzone::render_size`).
+fn lower_render_size() -> bool {
+    with_activity(|env, activity| {
+        let lowered = env
+            .call_method(activity, "lowerRenderSize", "()Z", &[])
+            .and_then(|value| value.z());
+        if lowered.is_err() {
+            let _ = env.exception_clear();
+        }
+        lowered.unwrap_or(false)
+    })
+    .unwrap_or(false)
+}
+
 /// Calls one of the activity's `method(String...)Z` actions (the Mods page's,
 /// and the import's ZIP picker) with `args`; false when it cannot.
 fn activity_flag(method: &str, args: &[&str]) -> bool {
@@ -1114,6 +1141,8 @@ fn android_main(app: AndroidApp) {
     // draws there; the activity measures them and the engine moves in by them.
     vera20k::util::display_insets::install(vera20k::util::display_insets::Hooks {
         insets: display_insets,
+        render_scale,
+        lower_render_size,
     });
     // The Mods page cannot hand a path to a file manager on Android: export,
     // Add Mod's pickers and the shortcut pin run in the activity.
@@ -1236,6 +1265,29 @@ fn android_main(app: AndroidApp) {
         exit_android_process();
     }
 
+    // *(VERA, Warpzone fork)* The Warpzone launcher's start: its
+    // arguments (join, host, warp), the player it plays as and a home for
+    // libwarpzone in the app's files; then the warp menu (Esc) and House
+    // control, as on the desktop (`entry::run_with_args`).
+    let extras = with_activity(|env, activity| {
+        let value = env
+            .call_method(activity, "launcherExtras", "()Ljava/lang/String;", &[])
+            .ok()?
+            .l()
+            .ok()?;
+        if value.is_null() {
+            return None;
+        }
+        let value = JString::from(value);
+        env.get_string(&value).ok().map(String::from)
+    })
+    .flatten()
+    .unwrap_or_default();
+    if let Some(dir) = app.internal_data_path() {
+        vera20k::app::warpzone::android_launch(&dir.join("warpzone"), &extras);
+    }
+    let warp = vera20k::app::warpzone::boot();
+
     let event_loop: winit::event_loop::EventLoop<()> = match winit::event_loop::EventLoop::builder()
         .with_android_app(app)
         .build()
@@ -1300,11 +1352,13 @@ fn android_main(app: AndroidApp) {
             None => log::warn!("Launch entry {id_entry} names no mod here"),
         }
     }
-    let status = match vera20k::entry::run_with_loop_and_entry(
+    // *(Warpzone fork)* the launcher's warp start rides along.
+    let status = match vera20k::entry::run_with_loop_warp(
         launch_mode,
         false,
         event_loop,
         entry.as_deref(),
+        warp,
     ) {
         Ok(0) => 0,
         Ok(status) => {

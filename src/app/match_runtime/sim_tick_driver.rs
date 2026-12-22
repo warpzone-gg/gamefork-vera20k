@@ -86,6 +86,7 @@ pub(crate) fn flush_replay_log(state: &mut AppState) -> Option<std::path::PathBu
             )
         }
     };
+    export_warpzone_replay(state);
     let active = &mut state.match_state;
     #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
     let replay_map = active
@@ -126,12 +127,21 @@ pub(crate) fn close_replay_segment_for_new_timeline(state: &mut AppState) {
     // The client can continue in this scenario after a developer closes its
     // replay. Deliver the frame's presentation and network tail as usual.
     finish_threaded_tick(state, None);
+    export_warpzone_replay(state);
     let active = &mut state.match_state;
     sim_tick::close_home_replay_segment_for_new_timeline(
         &active.sim_runtime,
         &mut active.match_diagnostics,
         active.control.frame_stopped(),
     );
+}
+
+/// *(VERA, Warpzone fork)* The log as a Warpzone replay too
+/// (`warpzone::replays`), before the flush consumes it.
+fn export_warpzone_replay(state: &AppState) {
+    if let Some(log) = state.match_state.match_diagnostics.replay_log() {
+        crate::app::warpzone::replays::export(log);
+    }
 }
 
 enum ReplayFlush {
@@ -240,6 +250,11 @@ pub(crate) fn drive_local_player_outcome_exit(state: &mut AppState, wall_ms: u64
                 crate::app::external_launch::ExternalMatchResult::Lost
             }
         },
+    );
+    // *(VERA, Warpzone)* Achievements and a ranked match's report.
+    crate::app::warpzone::on_local_outcome(
+        state,
+        outcome == crate::sim::house_state::HouseOutcomeKind::Victory,
     );
     //685670/685DC0 clear5BF450 before either outcome fade. With `Custom End
     // Game Movie` on, this route waited for the losing commander's clip, so
@@ -1058,6 +1073,11 @@ fn advance_in_game_runtime_mode(
     {
         return false;
     }
+    // *(Warpzone fork)* a save/load/map request runs between
+    // frames on every peer, also behind an open menu.
+    if crate::app::match_files::holds(&state.match_state) {
+        return false;
+    }
     if !replaying && !state.match_state.is_watching() {
         let mut sounds = UiSounds::default();
         let rules_source = crate::app::shell_rules::RulesSource::of(
@@ -1458,6 +1478,46 @@ fn advance_in_game_runtime_mode(
                 .effects_mut()
                 .tactical_composite_mut()
                 .note_main_tick();
+        }
+        // *(Warpzone fork)* Skip ahead (warp menu, bots-only
+        // offline match): frames back to back for one wall-clock budget,
+        // then one drawn frame with the progress line, until done. Each
+        // frame is the same frame transaction as a paced one.
+        if let Some((left, total)) = state.match_state.skip_ahead
+            && !frame_stepping
+            && !replaying
+            && state.match_state.live_network.is_none()
+        {
+            const SKIP_BUDGET: std::time::Duration = std::time::Duration::from_millis(250);
+            let started = std::time::Instant::now();
+            let mut left = left.saturating_sub(1);
+            let mut ended = false;
+            while left > 0 && started.elapsed() < SKIP_BUDGET {
+                if state.match_state.control.frame_stopped()
+                    || state.match_state.scenario_outcome.is_some()
+                    || state.match_state.scenario_exit.is_some()
+                    || crate::app::App::local_outcome_exit_ready(&state.match_state)
+                    || crate::app::App::house_outcome_wait_pending(&state.match_state.sim_runtime)
+                    || super::network_failure::pending(
+                        state.frontend.chrome.screen(),
+                        state.match_state.control.frame_stopped(),
+                        &state.match_state.sim_runtime,
+                    )
+                {
+                    ended = true;
+                    break;
+                }
+                frame_committed |= advance_one_simulation_frame(
+                    state,
+                    tick_lane,
+                    None,
+                    FrameResume::None,
+                    true,
+                    CatchUpPass::None,
+                );
+                left -= 1;
+            }
+            state.match_state.skip_ahead = (left > 0 && !ended).then_some((left, total));
         }
         state
             .match_state
@@ -2643,7 +2703,11 @@ fn advance_one_simulation_frame(
     // attached; `publish_if_due` only runs with a client. Elsewhere
     // the performance panel's Most CPU row reads it while the panel shows.
     sim.set_frame_profiling(
-        cfg!(feature = "telemetry-dashboard") || cfg!(feature = "perf") || fps_panel_shown,
+        // *(Warpzone fork)* and the warp menu's profiler (D) while on.
+        cfg!(feature = "telemetry-dashboard")
+            || cfg!(feature = "perf")
+            || fps_panel_shown
+            || crate::app::warpzone::profiler::is_on(),
     );
     // Delay-zero AnimClass construction can emit StartSound during the
     // final map-load sweep. Keep it until this first tactical drain;
@@ -4119,6 +4183,45 @@ fn finish_simulation_frame(
                 state.match_state.match_presentation.atlases().tile_atlas(),
                 &state.match_state.sim_runtime,
                 state.match_state.control.sandbox_full_visibility(),
+            );
+        }
+
+        // *(Warpzone fork)* a superweapon launch line the voice
+        // started also shows as text (Jan, 2026-12-20).
+        let launch_lines: Vec<String> = match (
+            state.audio.sfx_player.as_mut(),
+            state.match_state.sim_runtime.rules(),
+        ) {
+            (Some(sfx), Some(rules)) => sfx
+                .take_started_eva_lines()
+                .into_iter()
+                .filter(|(event, _)| {
+                    crate::app::input::messages::is_superweapon_launch_line(event, rules)
+                })
+                .map(|(_, sample)| sample)
+                .collect(),
+            _ => Vec::new(),
+        };
+        for sample in launch_lines {
+            let mut sounds = UiSounds::default();
+            let rules_source = crate::app::shell_rules::RulesSource::of(
+                state.frontend.chrome.shell_route(),
+                state.frontend.chrome.screen(),
+            );
+            let mut ctx = state.match_state.message_ctx(
+                &state.platform,
+                &state.renderer,
+                &state.diag,
+                &state.frontend,
+                rules_source,
+                &state.shell_rules,
+                &state.settings,
+            );
+            crate::app::input::messages::post_superweapon_launch_line(
+                &mut ctx,
+                &state.strings,
+                &mut sounds,
+                &sample,
             );
         }
 

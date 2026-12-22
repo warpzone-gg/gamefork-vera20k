@@ -147,7 +147,7 @@ impl PresentationFrame {
 
     /// Each control group's members at capture, with the queued assignments
     /// (`Simulation::projected_control_groups`).
-    pub(crate) fn control_groups(&self) -> &[Vec<u64>; 10] {
+    pub fn control_groups(&self) -> &[Vec<u64>; 10] {
         &self.storage.records.control_groups
     }
 

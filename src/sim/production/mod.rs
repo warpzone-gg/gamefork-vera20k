@@ -54,7 +54,6 @@ pub use self::scheduler::{
     ProductionFrameSweep, ProductionSweepSummary, PublishedCompletion, QueueUpdateCategories,
     QueueUpdateDecision, StepPayment, StripRecheckCandidate, compute_time_to_build,
 };
-#[cfg(any(test, feature = "test-support"))]
 pub use self::factory_lifecycle::enqueue_by_type;
 pub(crate) use self::factory_lifecycle::enqueue_selected;
 pub(crate) use self::factory_lifecycle::production_selection;

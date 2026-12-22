@@ -26,6 +26,10 @@ use crate::util::content_crypt;
 use crate::util::archive_names::ArchiveNames;
 use crate::util::ini_roots::{IniProfile, IniRootConfig};
 
+/// *(Warpzone fork)* The fork's built-in interface archive
+/// (`AssetManager::mount_warpzone_ui`).
+pub const WARPZONE_UI_MIX: &str = "vera_warpzone_ui.mix";
+
 #[cfg(all(test, tests_assets))]
 #[path = "asset_manager_ares_sidebar_tests.rs"]
 mod ares_sidebar_tests;
@@ -1266,6 +1270,8 @@ impl<Room: RoomIniSources> AssetStore<Room> {
         // skipped (MixFileClass__Constructor @ 0x005B3C20 leaves it unlinked).
         manager.mount_wildcard_archives(None, "ecache")?;
         manager.mount_wildcard_archives(None, "elocal")?;
+        // *(Warpzone fork)* the fork's own interface art, built in.
+        manager.mount_warpzone_ui();
 
         // Init_Mix_Files constructs only these named core archives. Optional
         // constructors are allowed to fail exactly where retail does not gate
@@ -2821,6 +2827,28 @@ impl<Room: RoomIniSources> AssetStore<Room> {
                 parent_index: location.archive_index,
                 entry_id: location.entry_id,
             })
+    }
+
+    /// *(Warpzone fork)* The fork's interface art,
+    /// `data/UI/vera_warpzone_ui.mix` built into the program: Button11..13.SHP,
+    /// the command bar's zoom reset, attack-move toggle and deselect buttons
+    /// (`packaging/warpzone/command-bar-icons`).
+    fn mount_warpzone_ui(&mut self) {
+        const NAME: &str = WARPZONE_UI_MIX;
+        const BYTES: &[u8] = include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../data/UI/vera_warpzone_ui.mix"
+        ));
+        if self.archive_is_known(NAME) {
+            return;
+        }
+        match MixArchive::from_bytes(BYTES.to_vec()) {
+            Ok(archive) => self.append_registered_archive(NamedArchive {
+                name: NAME.to_string(),
+                archive,
+            }),
+            Err(error) => log::warn!("Warpzone UI art: {error}"),
+        }
     }
 
     fn mount_named_archive(&mut self, name: &str, required: bool) -> Result<bool, AssetError> {

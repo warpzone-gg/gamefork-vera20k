@@ -717,6 +717,65 @@ impl ReplayPlayback {
         })
     }
 
+    /// *(VERA, Warpzone fork)* A spectator's playback: the world
+    /// was restored from the host's save of a running match, and the host's
+    /// recorded frames after that save arrive as the match goes on
+    /// ([`Self::extend`]). Waiting for the next frame is
+    /// [`Self::is_finished`]; a state hash that differs is a failure, as in
+    /// any replay.
+    pub fn follow(
+        runtime: &mut crate::sim::runtime::SimRuntime,
+        header: ReplayHeader,
+        every_frame_network: bool,
+    ) -> Result<Self> {
+        anyhow::ensure!(header.tick_hz != 0, "invalid tick rate");
+        // The host's log may have begun before a restore of its own: the
+        // world restored from its save names the match. The recorded state
+        // hashes check that both are the same.
+        let mut header = header;
+        let session = runtime.simulation.session();
+        header.seed = session.seed();
+        header.map_name = session.map_name().to_owned();
+        header.pixel_conversion_bounds = session.pixel_conversion_bounds();
+        // Same for the rules: a log begun before the host's own restore
+        // names the rules it started with.
+        header.rules_hash = 0;
+        let tick_ms = 1000 / header.tick_hz;
+        let mut playback = Self::from_runtime(
+            runtime,
+            std::sync::Arc::new(ReplayLog::new(header)),
+            tick_ms,
+        )?;
+        playback.network.every_frame_network = every_frame_network;
+        // The host hashes every 15th frame; hashing the others too would
+        // only slow the spectator down.
+        runtime
+            .simulation
+            .hash_state_every(vera20k_sim_world::sim::replay::PLAY_HASH_INTERVAL);
+        // Queue_AI_Multiplayer 0x647849: a start at a nonzero frame clears
+        // the checksum history, with its 256-frame grace, as for the players
+        // after a restore.
+        playback
+            .network
+            .checksum
+            .reset_frame_checksum_history(runtime.simulation.session().binary_frame());
+        Ok(playback)
+    }
+
+    /// *(VERA)* More of a followed match's frames; the ones played are
+    /// dropped.
+    pub fn extend(&mut self, ticks: impl IntoIterator<Item = ReplayTick>) {
+        let log = std::sync::Arc::make_mut(&mut self.replay);
+        log.ticks.drain(..self.index);
+        self.index = 0;
+        log.ticks.extend(ticks);
+    }
+
+    /// *(VERA)* Frames received and not played yet.
+    pub fn buffered(&self) -> usize {
+        self.replay.ticks.len() - self.index
+    }
+
     pub fn is_finished(&self) -> bool {
         self.index == self.replay.ticks.len()
     }

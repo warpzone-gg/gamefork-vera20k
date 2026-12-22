@@ -429,6 +429,43 @@ impl MatchDiagnosticsState {
         }
     }
 
+    /// *(VERA, Warpzone fork)* A spectator follows the host's
+    /// running match from the save just restored (`ReplayPlayback::follow`).
+    pub fn follow_live(
+        &mut self,
+        runtime: &mut crate::sim::runtime::SimRuntime,
+        header: crate::sim::replay::ReplayHeader,
+        every_frame_network: bool,
+    ) -> anyhow::Result<()> {
+        self.replay_log = None;
+        self.replay_capture_output = None;
+        self.replay_artifact_sha256 = None;
+        match crate::sim::replay::ReplayPlayback::follow(runtime, header, every_frame_network) {
+            Ok(playback) => {
+                self.replay_playback = Some(ReplayPlaybackState::Playing(playback));
+                Ok(())
+            }
+            Err(error) => {
+                self.replay_playback = Some(ReplayPlaybackState::Failed(format!("{error:#}")));
+                Err(error)
+            }
+        }
+    }
+
+    /// *(VERA)* The followed match's playback, or why it stopped.
+    pub fn live_playback_mut(
+        &mut self,
+    ) -> Result<Option<&mut crate::sim::replay::ReplayPlayback>, String> {
+        match &mut self.replay_playback {
+            Some(ReplayPlaybackState::Playing(playback)) => match playback.failure() {
+                Some(error) => Err(error.to_owned()),
+                None => Ok(Some(playback)),
+            },
+            Some(ReplayPlaybackState::Failed(error)) => Err(error.clone()),
+            _ => Ok(None),
+        }
+    }
+
     pub fn playback_can_advance(&self) -> bool {
         matches!(&self.replay_playback, Some(ReplayPlaybackState::Playing(playback)) if playback.can_advance())
     }

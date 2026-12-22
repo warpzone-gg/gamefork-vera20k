@@ -482,6 +482,129 @@ pub fn encode_game_speed_record(
 }
 
 impl Simulation {
+    /// VERA house control: the ordered record of a control change.
+    pub fn encode_house_control_record(
+        &self,
+        owner: InternedId,
+        house: u8,
+        control: crate::sim::house_control::HouseControl,
+        sender: i8,
+    ) -> Option<CommandRecord> {
+        let header = encode_header_event(
+            &self.session,
+            &self.houses,
+            owner,
+            crate::sim::house_control::VERA_HOUSE_CONTROL_OPCODE,
+        )?;
+        crate::sim::house_control::HouseControlRecord {
+            house_id: header.house_id(),
+            frame: header.frame_stamp(),
+            house,
+            control,
+            sender,
+        }
+        .encode()
+        .ok()
+    }
+
+    /// VERA house control: the ordered record of a new House.
+    pub fn encode_add_house_record(
+        &self,
+        owner: InternedId,
+        country: u16,
+        ally: i8,
+        control: crate::sim::house_control::HouseControl,
+        sender: i8,
+    ) -> Option<CommandRecord> {
+        let header = encode_header_event(
+            &self.session,
+            &self.houses,
+            owner,
+            crate::sim::house_control::VERA_ADD_HOUSE_OPCODE,
+        )?;
+        crate::sim::house_control::AddHouseRecord {
+            house_id: header.house_id(),
+            frame: header.frame_stamp(),
+            country,
+            ally,
+            control,
+            sender,
+        }
+        .encode()
+        .ok()
+    }
+
+    /// VERA match rules: the ordered record of an option change.
+    pub fn encode_match_rule_record(
+        &self,
+        owner: InternedId,
+        rule: crate::sim::match_rules::MatchRule,
+        value: u8,
+    ) -> Option<CommandRecord> {
+        let header = encode_header_event(
+            &self.session,
+            &self.houses,
+            owner,
+            crate::sim::match_rules::VERA_MATCH_RULE_OPCODE,
+        )?;
+        crate::sim::match_rules::MatchRuleRecord {
+            house_id: header.house_id(),
+            frame: header.frame_stamp(),
+            rule,
+            value,
+        }
+        .encode()
+        .ok()
+    }
+
+    /// VERA attack-move mode: the ordered record of the sender's switch.
+    pub fn encode_attack_move_buildings_record(
+        &self,
+        owner: InternedId,
+        on: bool,
+    ) -> Option<CommandRecord> {
+        let header = encode_header_event(
+            &self.session,
+            &self.houses,
+            owner,
+            crate::sim::match_rules::VERA_ATTACK_MOVE_BUILDINGS_OPCODE,
+        )?;
+        crate::sim::match_rules::AttackMoveBuildingsRecord {
+            house_id: header.house_id(),
+            frame: header.frame_stamp(),
+            on,
+        }
+        .encode()
+        .ok()
+    }
+
+    /// VERA match files: the ordered record of a save/load/map request.
+    pub fn encode_match_file_record(
+        &self,
+        owner: InternedId,
+        action: crate::sim::match_rules::MatchFileAction,
+        id: u64,
+        text: &str,
+    ) -> Option<CommandRecord> {
+        let header = encode_header_event(
+            &self.session,
+            &self.houses,
+            owner,
+            crate::sim::match_rules::VERA_MATCH_FILE_OPCODE,
+        )?;
+        crate::sim::match_rules::MatchFileRecord {
+            house_id: header.house_id(),
+            frame: header.frame_stamp(),
+            action,
+            id,
+            text: text.to_owned(),
+        }
+        .encode()
+        .ok()
+    }
+}
+
+impl Simulation {
     /// VERA sidebar cycles are ordered commands, because the selected primary
     /// affects delivery. Keep the next-candidate decision in production's
     /// existing cycle_active_producer_for_owner_category execution owner.
@@ -1747,7 +1870,10 @@ pub(super) fn house_keeps_other_sender(
     session
         .network_sources(houses.order().len())
         .any(|(other, other_house)| {
-            other_house == house && other != sender && timing.admits_source(other)
+            other_house == house
+                && other != sender
+                && timing.admits_source(other)
+                && !session.sender_muted(other)
         })
 }
 
@@ -1816,7 +1942,67 @@ pub fn decode_native_command_record(
     record: &CommandRecord,
     execute_tick: u64,
 ) -> Option<CommandEnvelope> {
+    // VERA house control and match rules: these records name their own
+    // House, so they decode before the sender's House is looked up.
+    if let Some(event) = crate::sim::house_control::HouseControlRecord::decode(record) {
+        // Any sender may hand any House over; the issuer needs no House
+        // of its own (a muted spectator takes its House back this way).
+        let owner = houses.order().get(usize::from(event.house)).copied()?;
+        return Some(CommandEnvelope::new(
+            owner,
+            execute_tick,
+            Command::SetHouseControl {
+                house: event.house,
+                control: event.control,
+                sender: event.sender,
+            },
+        ));
+    }
+    if let Some(event) = crate::sim::match_rules::MatchRuleRecord::decode(record) {
+        // Any sender may change the match's options.
+        let owner = *houses.order().first()?;
+        return Some(CommandEnvelope::new(
+            owner,
+            execute_tick,
+            Command::SetMatchRule {
+                rule: event.rule,
+                value: event.value,
+            },
+        ));
+    }
+    if let Some(event) = crate::sim::match_rules::MatchFileRecord::decode(record) {
+        let owner = *houses.order().first()?;
+        return Some(CommandEnvelope::new(
+            owner,
+            execute_tick,
+            Command::MatchFile {
+                action: event.action,
+                id: event.id,
+                text: event.text,
+            },
+        ));
+    }
+    if let Some(event) = crate::sim::house_control::AddHouseRecord::decode(record) {
+        let owner = *houses.order().first()?;
+        return Some(CommandEnvelope::new(
+            owner,
+            execute_tick,
+            Command::AddHouse {
+                country: event.country,
+                ally: event.ally,
+                control: event.control,
+                sender: event.sender,
+            },
+        ));
+    }
     let owner = command_sender_owner(session, houses, record.house_id())?;
+    if let Some(event) = crate::sim::match_rules::AttackMoveBuildingsRecord::decode(record) {
+        return Some(CommandEnvelope::new(
+            owner,
+            execute_tick,
+            Command::SetAttackMoveBuildings { on: event.on },
+        ));
+    }
     let envelope = |command| Some(CommandEnvelope::new(owner, execute_tick, command));
     let raw = || {
         envelope(Command::SynchronizedRecord {

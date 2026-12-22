@@ -416,6 +416,36 @@ impl PendingCameraScroll {
     }
 }
 
+/// *(Warpzone fork)* The match frame changed size under the
+/// player, `before` to `after` frame pixels (Android steps its surface down
+/// mid-match, `warpzone::render_size`): the camera zooms by the same factor
+/// around the frame's centre, so the same part of the map stays in view.
+pub fn keep_view_across_frame_resize(
+    input: &mut crate::app::input::state::MatchInputState,
+    before: (u32, u32),
+    after: (u32, u32),
+) {
+    if before == after || before.0 == 0 || before.1 == 0 || after.0 == 0 || after.1 == 0 {
+        return;
+    }
+    let zoom = input.zoom_level();
+    if !(zoom.is_finite() && zoom > 0.0) {
+        return;
+    }
+    let ratio = (after.0 as f32 / before.0 as f32).min(after.1 as f32 / before.1 as f32);
+    let centre = (
+        input.camera_x() + before.0 as f32 / 2.0 / zoom,
+        input.camera_y() + before.1 as f32 / 2.0 / zoom,
+    );
+    let zoom = (zoom * ratio).clamp(MIN_ZOOM, MAX_ZOOM);
+    input.set_zoom_immediate(zoom);
+    // The same view, so a two-finger overpan stays.
+    input.place_camera_keeping_overpan(
+        centre.0 - after.0 as f32 / 2.0 / zoom,
+        centre.1 - after.1 as f32 / 2.0 / zoom,
+    );
+}
+
 /// Queue a Horizon two-finger drag in the existing camera transaction when the
 /// gesture began over the battlefield (ignoring the sidebar and black bars,
 /// matching Android's `pinch_starts_on_battlefield`).
@@ -2013,11 +2043,12 @@ pub fn commit_camera_scroll(
         )
     });
     *input.pending_camera_scroll_mut() = pending;
+    let point = end_overpan_on_move(platform, renderer, screen, input, world, settings, current, point);
     let (dx, dy) = (point.0 - current.0, point.1 - current.1);
     if dx != 0.0 || dy != 0.0 {
         input.offset_zoom_anchor_world(dx, dy);
     }
-    input.set_camera_position(point.0, point.1);
+    input.place_camera_keeping_overpan(point.0, point.1);
 }
 
 /// The admitted Logic visit owns cinematic progress, irrespective of whether
@@ -2076,11 +2107,12 @@ pub fn advance_camera_ai(
         },
     );
     *input.pending_camera_scroll_mut() = pending;
+    let point = end_overpan_on_move(platform, renderer, screen, input, world, settings, current, point);
     let (dx, dy) = (point.0 - current.0, point.1 - current.1);
     if dx != 0.0 || dy != 0.0 {
         input.offset_zoom_anchor_world(dx, dy);
     }
-    input.set_camera_position(point.0, point.1);
+    input.place_camera_keeping_overpan(point.0, point.1);
 }
 
 /// Team Script34 and TAction48 use FocusOn6D2420 with their literal velocity; TAction112 uses
@@ -2388,6 +2420,8 @@ pub fn apply_touch_pinch(
     // Solve at the distance the camera will actually keep.
     let floor = minimum_zoom(platform, input, world, settings, sw, sh);
     pinch_view(input, zoom, pinch, floor);
+    // The fingers may take the view past the map's edge (Warpzone).
+    input.touch_overpan = true;
     clamp_camera_to_playable_area(platform, renderer, input, world, settings, sw, sh);
 }
 
@@ -3258,7 +3292,9 @@ pub fn clamp_camera_to_playable_area(
         sw,
         sh,
     );
-    input.set_camera_position(camera_x, camera_y);
+    // *(Warpzone fork)* the clamp keeps a two-finger overpan: it
+    // clamped to the overpan area, and only a scroll ends that.
+    input.place_camera_keeping_overpan(camera_x, camera_y);
 }
 
 /// The playable rectangle can change during a mission or a window resize.
@@ -3322,6 +3358,33 @@ pub fn playfield_presentation_authority(
         .map_or((None, 0), |runtime| runtime.view().playfield_authority())
 }
 
+/// *(Warpzone fork)* A scroll that moved a view the fingers had
+/// taken past the map's edge ends that: the view is clamped to the map again.
+fn end_overpan_on_move(
+    platform: &PlatformState,
+    renderer: &RendererState,
+    screen: &GameScreen,
+    input: &mut MatchInputState,
+    world: CameraWorld<'_>,
+    settings: &RetailOptionsProfile,
+    current: (f32, f32),
+    point: (f32, f32),
+) -> (f32, f32) {
+    if !input.touch_overpan || point == current {
+        return point;
+    }
+    input.touch_overpan = false;
+    clamp_camera_point_for_state(
+        platform,
+        input,
+        world,
+        settings,
+        point,
+        renderer.render_width(screen) as f32,
+        renderer.render_height(screen) as f32,
+    )
+}
+
 fn clamp_camera_point_for_state(
     platform: &PlatformState,
     input: &MatchInputState,
@@ -3353,6 +3416,19 @@ fn clamp_camera_point_for_state(
             .playfield_authority()
             .0
             .map_or(point, |bounds| {
+                if input.touch_overpan {
+                    // The centre rule is the battlefield's: shift the stored
+                    // frame-corner camera by the layout's inset and back.
+                    let inset = (origin.0 / zoom, origin.1 / zoom);
+                    let area = shown_world_rect(tactical_scroll_rect(bounds));
+                    let centre = clamp_camera_point_to_centre_area(
+                        (point.0 + inset.0, point.1 + inset.1),
+                        area,
+                        viewport,
+                        zoom,
+                    );
+                    return (centre.0 - inset.0, centre.1 - inset.1);
+                }
                 clamp_camera_point_to_rect_with_origin(
                     point,
                     tactical_scroll_rect(bounds),
@@ -3505,6 +3581,34 @@ pub fn frame_whole_tactical_view(
     );
     clamp_camera_to_playable_area(platform, renderer, input, world, settings, sw, sh);
     Ok(())
+}
+
+/// *(Warpzone fork)* Jan, 2026-12-01: a two-finger pan or pinch may
+/// take the view past the map's edge, as far as the view's centre stays on
+/// the shown map `area` (world `x, y, width, height`) on each axis: at least
+/// half the screen still shows the map, the rest is black, and the map points
+/// under the fingers stay under them at the edge too.
+fn clamp_camera_point_to_centre_area(
+    point: (f32, f32),
+    area: (f32, f32, f32, f32),
+    viewport: (f32, f32),
+    zoom: f32,
+) -> (f32, f32) {
+    let half = (viewport.0 / zoom / 2.0, viewport.1 / zoom / 2.0);
+    let axis = |value: f32, low: f32, extent: f32, half: f32| {
+        let (low, high) = (low - half, low + extent.max(0.0) - half);
+        if value < low {
+            low
+        } else if value > high {
+            high
+        } else {
+            value
+        }
+    };
+    (
+        axis(point.0, area.0, area.2, half.0),
+        axis(point.1, area.1, area.3, half.1),
+    )
 }
 
 #[cfg(test)]
@@ -4443,6 +4547,25 @@ fn wheel_event(input: &mut MatchInputState, lines: f32) {
 
 #[cfg(test)]
 #[test]
+fn a_smaller_frame_keeps_the_same_map_area_in_view() {
+    use crate::app::input::state::MatchInputState;
+    let mut input = MatchInputState::new(Default::default());
+    input.set_camera_position(300.0, 200.0);
+    // 1280x800 at zoom 1 shows world 300..1580 x 200..1000; at 960x600
+    // the zoom drops to 0.75 and the view shows the same rectangle.
+    keep_view_across_frame_resize(&mut input, (1280, 800), (960, 600));
+    assert!((input.zoom_level() - 0.75).abs() < 1e-6);
+    assert!((input.zoom_target() - 0.75).abs() < 1e-6);
+    assert!((input.camera_x() - 300.0).abs() < 1e-3);
+    assert!((input.camera_y() - 200.0).abs() < 1e-3);
+    // An unchanged or empty frame leaves the view alone.
+    keep_view_across_frame_resize(&mut input, (960, 600), (960, 600));
+    keep_view_across_frame_resize(&mut input, (960, 600), (0, 0));
+    assert!((input.zoom_level() - 0.75).abs() < 1e-6);
+}
+
+#[cfg(test)]
+#[test]
 fn wheel_zoom_is_continuous_anchors_in_on_cursor_out_on_centre_and_clamps() {
     use crate::app::input::state::MatchInputState;
     use crate::ui::main_menu_dialogs::options::WHEEL_ZOOM_STEP_DEFAULT;
@@ -4762,6 +4885,33 @@ fn a_touch_pinch_keeps_both_fingers_on_their_map_points() {
     // The last spread is 0.7 of the first. Pinching zooms out without an ease.
     assert!(input.zoom_level() < 1.0);
     assert_eq!(input.zoom_level(), input.zoom_target());
+}
+
+
+/// *(Warpzone fork)* Two fingers may take the view past the map's
+/// edge until the view's centre reaches it; the plain clamp stops at the edge.
+#[cfg(test)]
+#[test]
+fn a_touch_view_leaves_the_map_until_its_centre_reaches_the_edge() {
+    let area = (100.0, 50.0, 3000.0, 2000.0);
+    let shown = (area.0 - 30.0, area.1, area.2, area.3);
+    let (viewport, zoom) = ((1000.0, 600.0), 2.0);
+    // Half the view is 250 x 150 world pixels at 200%.
+    let far = (-5000.0, 9000.0);
+    assert_eq!(
+        clamp_camera_point_to_centre_area(far, shown, viewport, zoom),
+        (70.0 - 250.0, 50.0 + 2000.0 - 150.0)
+    );
+    assert_eq!(
+        clamp_camera_point_to_rect(far, area, viewport, zoom),
+        (70.0, 50.0 + 2000.0 - 300.0)
+    );
+    // Inside those limits the fingers' view stays where they put it.
+    let past_edge = (-100.0, 1800.0);
+    assert_eq!(
+        clamp_camera_point_to_centre_area(past_edge, shown, viewport, zoom),
+        past_edge
+    );
 }
 
 #[cfg(test)]

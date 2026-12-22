@@ -1,0 +1,233 @@
+# Warpzone release: a tag v<version> (e.g. v0.5.2-wz.61) builds every
+# platform, makes the GitHub release and publishes the same version to
+# warpzone.gg (`wz publish`, secret WARPZONE_PUBLISH_TOKEN). libwarpzone and wz
+# come from github.com/warpzone-gg/warpzone's releases at WZ_VERSION.
+# Every platform builds from the same tree: online matches need the same
+# network build identity (build.rs hashes the sources).
+name: Warpzone release
+
+on:
+  push:
+    tags: ['v*-wz.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to build again (v<version>)'
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  WZ_VERSION: '0.3.80'
+  WZ_RELEASES: https://github.com/warpzone-gg/warpzone/releases/download
+  CARGO_TERM_COLOR: never
+  CARGO_PROFILE_FAST_INCREMENTAL: 'false'
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          case "$TAG" in v*-wz.*) ;; *) echo "not a release tag: $TAG" >&2; exit 1 ;; esac
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-22.04
+          - platform: windows
+            os: ubuntu-24.04
+          - platform: macos
+            os: macos-15
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      VERA_WZ_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+          fetch-depth: 0
+      - name: Upstream main (for warpzone.patch)
+        run: git fetch --no-tags https://github.com/YuriPlanet/vera20k.git main:refs/remotes/upstream/main
+      - name: Toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup show active-toolchain || rustup toolchain install stable
+          case "${{ matrix.platform }}" in
+            linux) sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config ;;
+            windows) sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+                     rustup target add x86_64-pc-windows-gnu ;;
+            macos) rustup target add aarch64-apple-darwin x86_64-apple-darwin ;;
+          esac
+      - name: libwarpzone
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ matrix.platform }}" in
+            linux) t=x86_64-linux-gnu; ext=tar.gz ;;
+            windows) t=x86_64-windows-gnu; ext=zip ;;
+            macos) t=universal-apple-darwin; ext=tar.gz ;;
+          esac
+          f="libwarpzone-$WZ_VERSION-$t.$ext"
+          curl -fsSL -o "$RUNNER_TEMP/$f" "$WZ_RELEASES/v$WZ_VERSION/$f"
+          curl -fsSL -o "$RUNNER_TEMP/SHA256SUMS" "$WZ_RELEASES/v$WZ_VERSION/SHA256SUMS"
+          (cd "$RUNNER_TEMP" && grep " $f\$" SHA256SUMS | shasum -a 256 -c -)
+          mkdir -p "$RUNNER_TEMP/wz"
+          if [ "$ext" = zip ]; then unzip -q "$RUNNER_TEMP/$f" -d "$RUNNER_TEMP/wz"; else tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP/wz"; fi
+          echo "WZ_DIR=$RUNNER_TEMP/wz/libwarpzone-$WZ_VERSION-$t" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.platform }}
+          cache-targets: false
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ matrix.platform }}" in
+            linux)
+              cargo build --profile fast --features profiler --bin vera20k
+              echo "VERA_BIN=target/fast/vera20k" >> "$GITHUB_ENV" ;;
+            windows)
+              CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc \
+                cargo build --profile fast --features profiler --bin vera20k --target x86_64-pc-windows-gnu
+              echo "VERA_BIN=target/x86_64-pc-windows-gnu/fast/vera20k.exe" >> "$GITHUB_ENV" ;;
+            macos)
+              export MACOSX_DEPLOYMENT_TARGET=11.0
+              cargo build --profile fast --features profiler --bin vera20k --target aarch64-apple-darwin
+              cargo build --profile fast --features profiler --bin vera20k --target x86_64-apple-darwin
+              lipo -create -output target/vera20k-universal \
+                target/aarch64-apple-darwin/fast/vera20k target/x86_64-apple-darwin/fast/vera20k
+              echo "VERA_BIN=target/vera20k-universal" >> "$GITHUB_ENV" ;;
+          esac
+      - name: Package
+        shell: bash
+        run: packaging/warpzone/package.sh "$VERSION" ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: |
+            dist-warpzone/*.tar.gz
+            dist-warpzone/*.zip
+          if-no-files-found: error
+
+  android:
+    needs: version
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK and NDK
+        run: |
+          set -euo pipefail
+          sdkmanager=$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" "platforms;android-36" "build-tools;36.1.0" "ndk;28.2.13676358" > /dev/null
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+      - name: libwarpzone
+        run: |
+          set -euo pipefail
+          f="libwarpzone-$WZ_VERSION-aarch64-linux-android.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$f" "$WZ_RELEASES/v$WZ_VERSION/$f"
+          curl -fsSL -o "$RUNNER_TEMP/SHA256SUMS" "$WZ_RELEASES/v$WZ_VERSION/SHA256SUMS"
+          (cd "$RUNNER_TEMP" && grep " $f\$" SHA256SUMS | sha256sum -c -)
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP"
+          echo "WZ_DIR=$RUNNER_TEMP/libwarpzone-$WZ_VERSION-aarch64-linux-android" >> "$GITHUB_ENV"
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$KEYSTORE" ] || { echo "secret ANDROID_KEYSTORE_BASE64 is missing" >&2; exit 1; }
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "VERA_ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+          cache-targets: false
+      - name: Build
+        run: packaging/warpzone/build-android.sh "$VERSION"
+      - run: rm -f "$RUNNER_TEMP/release.keystore" android/.android/debug.keystore
+        if: always()
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist-warpzone/*.apk
+          if-no-files-found: error
+
+  release:
+    needs: [version, desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Release notes
+        run: |
+          set -euo pipefail
+          # This version's section of the player-facing changelog.
+          awk -v v="## $VERSION" '$0 == v {on = 1; next} /^## / {on = 0} on' \
+            packaging/warpzone/CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "no CHANGELOG.md section for $VERSION" >&2; exit 1; }
+          (cd assets && sha256sum * > SHA256SUMS)
+          ls -l assets
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" > /dev/null 2>&1 || \
+            gh release create "$TAG" --title "VERA20k $VERSION" --notes-file notes.md --prerelease --verify-tag
+          gh release upload "$TAG" assets/* --clobber
+      - name: Publish to warpzone.gg
+        env:
+          WARPZONE_SERVER: https://warpzone.gg
+          WARPZONE_PUBLISH_TOKEN: ${{ secrets.WARPZONE_PUBLISH_TOKEN }}
+        run: |
+          set -euo pipefail
+          [ -n "$WARPZONE_PUBLISH_TOKEN" ] || { echo "secret WARPZONE_PUBLISH_TOKEN is missing" >&2; exit 1; }
+          f="wz-$WZ_VERSION-x86_64-unknown-linux-musl"
+          curl -fsSL -o "$RUNNER_TEMP/$f" "$WZ_RELEASES/v$WZ_VERSION/$f"
+          curl -fsSL -o "$RUNNER_TEMP/SHA256SUMS" "$WZ_RELEASES/v$WZ_VERSION/SHA256SUMS"
+          (cd "$RUNNER_TEMP" && grep " $f\$" SHA256SUMS | sha256sum -c -)
+          chmod +x "$RUNNER_TEMP/$f"
+          if curl -fsS "$WARPZONE_SERVER/api/v1/games/vera20k/releases/$VERSION" > /dev/null 2>&1; then
+            echo "vera20k $VERSION is already on warpzone.gg"; exit 0
+          fi
+          "$RUNNER_TEMP/$f" publish vera20k "$VERSION" --prerelease --notes notes.md \
+            --descriptor packaging/warpzone/vera20k.toml \
+            assets/vera20k-*-linux-x86_64.tar.gz assets/vera20k-*-windows-x86_64.zip \
+            assets/vera20k-*-macos-universal.tar.gz assets/vera20k-*-android.apk
+          curl -fsS "$WARPZONE_SERVER/api/v1/games/vera20k/releases/$VERSION" > /dev/null

@@ -356,6 +356,10 @@ impl PlatformState {
             // Other backends expose focus through winit's activation edges; a
             // backgrounded window must leave the pointer free for other apps.
             let wanted = cursor_clip_wanted(self.lock_applies(), self.focus.window_active());
+            // *(Warpzone fork)* splitscreen players share the one
+            // pointer: none of them holds it (their windows count as active).
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+            let wanted = wanted && crate::app::warpzone_hooks::child_seat().is_none();
             let mode = if wanted {
                 CursorGrabMode::Confined
             } else {

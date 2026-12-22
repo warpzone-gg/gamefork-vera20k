@@ -1010,6 +1010,10 @@ pub struct Simulation {
     frame_profiling: bool,
     #[serde(skip)]
     frame_profile: crate::sim::frame_profile::FrameProfile,
+    /// *(Warpzone fork)* each bot House's think time (ns) in the
+    /// same sample window as `frame_profile`.
+    #[serde(skip)]
+    pub(crate) bot_profile: Vec<(crate::sim::intern::InternedId, u128)>,
     /// App-local battlefield rectangle in world pixels for presentation-only
     /// Phobos detonation gates (`[Warhead] ShakeIsLocal=`). The app installs
     /// the current camera view before a tick; never saved or hashed.
@@ -1446,6 +1450,14 @@ pub struct Simulation {
     /// Loaded Wasm extension modules (`sim::ext_modules`), saved with their
     /// memory and globals and instantiated again by `restore_ext_modules`.
     pub(crate) ext_modules: crate::sim::ext_modules::ExtModules,
+    /// VERA house control: the Rust bots playing Houses (`sim::bot`).
+    #[serde(default)]
+    pub(crate) house_bots: crate::sim::bot::BotHost,
+    /// VERA match files (`sim::match_rules`): save/load/map requests the
+    /// app carries out after the frame that executed them. Transient: a
+    /// save is written before the next frame, never with one pending.
+    #[serde(skip)]
+    pub(crate) match_file_requests: Vec<crate::sim::match_rules::MatchFileRequest>,
 }
 
 #[cfg(any(test, feature = "test-support"))]

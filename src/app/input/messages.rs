@@ -959,6 +959,76 @@ pub fn post_eva_new_construction(ctx: &mut MessageCtx<'_>, sounds: &mut UiSounds
 /// VERA template (no `{name}` slot), used for alerts whose sim event carries
 /// no type id. Shares the switch and the subtitle styling with
 /// [`post_eva_text`].
+/// The stock superweapon launch lines (`sound_dispatch::superweapon_launch_cue`).
+const SUPERWEAPON_LAUNCH_LINES: [&str; 6] = [
+    "EVA_NuclearMissileLaunched",
+    "EVA_IronCurtainActivated",
+    "EVA_LightningStormCreated",
+    "EVA_ChronosphereActivated",
+    "EVA_PsychicDominatorActivated",
+    "EVA_GeneticMutatorActivated",
+];
+
+/// *(Warpzone fork)* Whether EVA `event` announces a superweapon's
+/// launch: a stock launch line, or a type's Ares `EVA.Activated=`.
+pub fn is_superweapon_launch_line(event: &str, rules: &crate::rules::ruleset::RuleSet) -> bool {
+    SUPERWEAPON_LAUNCH_LINES
+        .iter()
+        .any(|line| line.eq_ignore_ascii_case(event))
+        || (rules.ares_form()
+            && rules.super_weapons.values().any(|sw| {
+                sw.ares_eva()
+                    .and_then(|eva| eva.activated())
+                    .is_some_and(|line| line.eq_ignore_ascii_case(event))
+            }))
+}
+
+/// *(Warpzone fork)* A superweapon's launch line as text too
+/// (2026-12-20): what the voice says, as the game's own string table writes
+/// it for the sample spoken (`VOX:<sample>`), top left in the player's
+/// colour for the rules' `MessageDelay`, as an ordinary message. Nothing
+/// for a sample with no subtitle.
+pub fn post_superweapon_launch_line(
+    ctx: &mut MessageCtx<'_>,
+    strings: &Strings,
+    sounds: &mut UiSounds,
+    sample: &str,
+) {
+    let Some(rules) = ctx.rules else {
+        return;
+    };
+    let key = format!("VOX:{}", sample.trim());
+    let Some(text) = strings
+        .table()
+        .and_then(|csf| csf.get(&key))
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+    else {
+        return;
+    };
+    let rgb = house_message_rgb(
+        ctx.sim_runtime.local_player_owner(),
+        ctx.house_colors,
+        Some(&rules.color_schemes),
+    );
+    post_message_inner(
+        ctx.messages,
+        ctx.bit_font,
+        ctx.now_ms,
+        ctx.lane,
+        None,
+        sounds,
+        &crate::ui::messages::MessagePost {
+            prefix: None,
+            text: &text,
+            rgb,
+            timeout_ms: message_delay_timeout_ms(rules.general.message_delay_minutes),
+            silent: true,
+        },
+    );
+}
+
 fn post_eva_plain_text(ctx: &mut MessageCtx<'_>, sounds: &mut UiSounds, label: &str) {
     if !ctx.detailed_eva_text {
         return;
@@ -1474,7 +1544,10 @@ pub fn show_status_notices(
     } else {
         None
     };
-    let replay = match_diagnostics.playback_status();
+    // *(Warpzone fork)* a Warpzone spectator's playback has its own panel.
+    let replay = match_diagnostics
+        .playback_status()
+        .filter(|_| !crate::app::warpzone_hooks::watching());
     ctx.sync_view();
     let now = ctx.now_ms;
     let font = ctx.bit_font;

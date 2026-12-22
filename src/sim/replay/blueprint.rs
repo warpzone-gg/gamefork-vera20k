@@ -188,6 +188,17 @@ impl MatchStartBlueprint {
         &self.launch
     }
 
+    /// *(Warpzone fork)* A slot launch's human names, in seat
+    /// order, and its computer opponent count (`app::warpzone::replays`);
+    /// none for a map-House campaign.
+    pub fn slot_roster(&self) -> Option<(Vec<String>, usize)> {
+        let facts = self.slot_facts()?;
+        Some((
+            facts.humans.iter().map(|h| h.name.clone()).collect(),
+            facts.opponents.len(),
+        ))
+    }
+
     pub fn admitted(&self) -> &ScenarioSession {
         &self.admitted
     }

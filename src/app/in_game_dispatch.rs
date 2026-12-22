@@ -2240,6 +2240,8 @@ pub(crate) fn apply_mobile_hud_dispatch(
             }
             None
         }
+        // *(Warpzone fork)* applied by the frame loop, which holds the whole state.
+        crate::app::mobile_hud::HudDispatch::CameoMenu { .. } => None,
         crate::app::mobile_hud::HudDispatch::CombatSelect { kind } => {
             if !match_state.is_input_locked() {
                 hotkeys::dispatch_retail_hotkey(

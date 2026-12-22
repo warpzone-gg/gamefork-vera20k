@@ -189,7 +189,11 @@ pub struct MatchInputState {
     camera_x: f32,
     camera_y: f32,
     /// Camera-owned requests awaiting Tactical__AI's next single commit.
-    pending_camera_scroll: crate::app::input::camera::PendingCameraScroll,
+    pub(crate) pending_camera_scroll: crate::app::input::camera::PendingCameraScroll,
+    /// *(Warpzone fork)* a two-finger pan or pinch moved the view:
+    /// it may leave the map until the view's centre would (`camera::
+    /// overpan_rect`). Any other camera move clears it.
+    pub(crate) touch_overpan: bool,
     /// Local camera only. A saved view restores its distance at rest.
     zoom: crate::app::input::camera::ZoomMotion,
     /// Lower zoom floor for a whole-map video.
@@ -266,6 +270,8 @@ pub struct MatchInputState {
     /// that would move attack-moves, as if the attack-move chord were held;
     /// the chord itself still works.
     attack_move_mode: bool,
+    /// *(Warpzone fork)* See [`Self::attack_move_buildings_wanted`].
+    attack_move_buildings_wanted: Option<bool>,
     /// The cursor position came from a touch, not a hardware pointer. VERA
     /// internal: edge auto-scroll needs a pointer that can leave the band, and
     /// a lifted finger leaves the synthetic cursor parked. The next real
@@ -738,6 +744,23 @@ impl MatchInputState {
         self.last_cursor_window = Some(point);
     }
 
+    /// The stored cursor, to put back with [`Self::restore_cursor`] after a
+    /// hit test that had to move it.
+    pub fn saved_cursor(&self) -> SavedCursor {
+        SavedCursor {
+            position: (self.cursor_x, self.cursor_y),
+            window: self.last_cursor_window,
+            zoom: self.cursor_zoom,
+        }
+    }
+
+    /// Put back a cursor [`Self::saved_cursor`] took.
+    pub fn restore_cursor(&mut self, saved: SavedCursor) {
+        (self.cursor_x, self.cursor_y) = saved.position;
+        self.last_cursor_window = saved.window;
+        self.cursor_zoom = saved.zoom;
+    }
+
     /// Store a pointer position given in window pixels, in the space `screen`
     /// reads it in.
     pub fn set_cursor_from_window_in_screen(
@@ -1052,6 +1075,17 @@ impl MatchInputState {
         self.attack_move_mode = !self.attack_move_mode;
     }
 
+    /// *(Warpzone fork)* The attack-move buildings mode this player
+    /// last asked for, until its command reaches the House
+    /// (`Command::SetAttackMoveBuildings`, input delay later).
+    pub fn attack_move_buildings_wanted(&self) -> Option<bool> {
+        self.attack_move_buildings_wanted
+    }
+
+    pub fn set_attack_move_buildings_wanted(&mut self, wanted: Option<bool>) {
+        self.attack_move_buildings_wanted = wanted;
+    }
+
     pub fn set_queued_order_mode(&mut self, mode: crate::app::types::OrderMode) {
         self.queued_order_mode = mode;
     }
@@ -1149,6 +1183,28 @@ impl MatchInputState {
     pub fn set_camera_position(&mut self, x: f32, y: f32) {
         self.camera_x = x;
         self.camera_y = y;
+        // *(Warpzone fork)* any other camera move ends an overpan.
+        self.touch_overpan = false;
+    }
+
+    /// *(Warpzone fork)* Put the camera where a clamp or a
+    /// committed scroll left it, keeping a two-finger overpan: those already
+    /// clamped to the overpan area, and ending it there would let the next
+    /// frame's clamp pull the view back onto the map.
+    pub fn place_camera_keeping_overpan(&mut self, x: f32, y: f32) {
+        self.camera_x = x;
+        self.camera_y = y;
+    }
+
+    /// *(Warpzone fork)* A second finger (or a cancelled contact)
+    /// took over a select drag: drop the minimap press, the tactical
+    /// capture, the band and the formation line, so the release that
+    /// follows gives no click, band selection or order.
+    pub fn cancel_touch_press(&mut self) {
+        self.cancel_minimap_press();
+        self.tactical_mouse.cancel_mouse_drag();
+        self.selection_state.cancel_drag();
+        self.formation_line.cancel();
     }
 
     pub fn zoom_level(&self) -> f32 {
@@ -1341,6 +1397,7 @@ impl MatchInputState {
             touch_mapper: crate::app::input::touch::TouchMouseMapper::new(),
             touch_force_fire: false,
             attack_move_mode: false,
+            attack_move_buildings_wanted: None,
             cursor_from_touch: false,
             selection_state: BandBoxState::new(),
             selection_order: Vec::new(),
@@ -1361,6 +1418,7 @@ impl MatchInputState {
             camera_x: 0.0,
             camera_y: 0.0,
             pending_camera_scroll: Default::default(),
+            touch_overpan: false,
             zoom: crate::app::input::camera::ZoomMotion::new(1.0),
             #[cfg(feature = "video")]
             zoom_floor_override: None,
@@ -1651,6 +1709,8 @@ impl MatchInputState {
     fn reset_transient_world_state(&mut self) {
         self.reset_cheer_clock();
         self.attack_move_mode = false;
+        // *(Warpzone fork)* the buildings mode is the House's.
+        self.attack_move_buildings_wanted = None;
         self.queued_order_mode = crate::app::types::OrderMode::Move;
         self.touch_force_fire = false;
         self.planning.reset();
@@ -2081,4 +2141,12 @@ mod pause_resync_tests {
             "process-lifetime veterancy category latch must survive world reset"
         );
     }
+}
+
+/// A stored cursor ([`MatchInputState::saved_cursor`]).
+#[derive(Clone, Copy, Debug)]
+pub struct SavedCursor {
+    position: (f32, f32),
+    window: Option<(f32, f32)>,
+    zoom: Option<ZoomGeometry>,
 }

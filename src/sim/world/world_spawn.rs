@@ -953,7 +953,7 @@ fn constructed_upgrade_host(
 }
 
 impl Simulation {
-    fn spawn_authored_building_upgrade(
+    pub(crate) fn spawn_authored_building_upgrade(
         &mut self,
         type_id: &str,
         owner: InternedId,

@@ -78,10 +78,11 @@ pub fn combo_item_label(
     item: SkirmishComboItem,
 ) -> String {
     match item {
-        SkirmishComboItem::AiType(row_type) => {
-            let (key, fallback) = row_type.label();
-            strings.label(key, fallback)
-        }
+        // A VERA row without a string table key shows its own text.
+        SkirmishComboItem::AiType(row_type) => match row_type.label() {
+            ("", text) => text.to_owned(),
+            (key, fallback) => strings.label(key, fallback),
+        },
         SkirmishComboItem::Country(SkirmishCountryChoice::Random) => {
             strings.label("GUI:RandomAsSymbols", "Random")
         }
@@ -334,6 +335,7 @@ pub fn dialog_statics_labels(
 pub fn build_shell_text_draws(
     bit_font: &BitFont,
     layout: &SkirmishShellLayout,
+    shell: &SkirmishShellState,
     statics: &[PaintLabel<'_>],
     widgets: Vec<ShellTextDraw>,
 ) -> Vec<ShellTextDraw> {
@@ -343,6 +345,30 @@ pub fn build_shell_text_draws(
         SHELL_CONTROL_TEXT_DEPTH,
         layout.scale.factor(),
     );
+    // VERA (Warpzone fork): the setup's rules the page had no
+    // control for (`warpzone::skirmish_options`).
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    {
+        let rows: Vec<PaintLabel<'_>> =
+            crate::app::warpzone_hooks::skirmish_row_rects(layout)
+                .into_iter()
+                .map(|(row, rect)| PaintLabel {
+                    text: crate::app::warpzone_hooks::skirmish_row_label(shell, row).into(),
+                    rect,
+                    align: ShellAlign::V_CENTER,
+                    rgb: SHELL_LABEL_TEXT_RGB,
+                    path_a_reveal: None,
+                })
+                .collect();
+        shell_draws.extend(shell_paint::paint_labels_at_depth_scaled(
+            bit_font,
+            &rows,
+            SHELL_CONTROL_TEXT_DEPTH,
+            layout.scale.factor(),
+        ));
+    }
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    let _ = shell;
     shell_draws.extend(widgets);
     shell_draws
 }
@@ -357,13 +383,7 @@ fn label_items(
     maps: &[crate::map::scenario_menu::MapMenuEntry],
 ) -> Vec<SkirmishComboItem> {
     use crate::skirmish_launch::SKIRMISH_MAX_SLOT_COUNT;
-    let ai = [
-        SkirmishAiRowType::None,
-        SkirmishAiRowType::Easy,
-        SkirmishAiRowType::Normal,
-        SkirmishAiRowType::Hard,
-        SkirmishAiRowType::Vera,
-    ]
+    let ai = SkirmishAiRowType::ALL
     .into_iter()
     .chain(shell.bots().row_types())
     .map(SkirmishComboItem::AiType);
@@ -511,7 +531,11 @@ pub fn skirmish_labels(
         ]
         .map(|id| {
             let (key, fallback) = checkbox_label(id);
-            strings.label(key, fallback)
+            let label = strings.label(key, fallback);
+            // VERA (Warpzone fork): a level checkbox shows its level.
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+            let label = label + &crate::app::warpzone_hooks::skirmish_checkbox_suffix(shell, id);
+            label
         }),
     }
 }

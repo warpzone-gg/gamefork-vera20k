@@ -1514,6 +1514,7 @@ mod game_speed_tests {
             scenario_exit: None,
             scenario_elapsed_clock: Default::default(),
             ui_modules: None,
+            skip_ahead: None,
             cheat_panel: Default::default(),
         };
         let shell_rules = ShellRules::new(None);

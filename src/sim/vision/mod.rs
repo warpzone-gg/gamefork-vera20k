@@ -2197,6 +2197,26 @@ impl FogState {
         })
     }
 
+    /// *(Warpzone fork)* Whether `viewer`'s player sees cell
+    /// (`rx`, `ry`) now, as Fire Only in Sight asks it: explored and not
+    /// under an enemy gap generator, and with `current` (fog of war) in its
+    /// sight. `None` when the viewer has no plane or its plane has writes
+    /// waiting, which only a viewer the object pass does not keep has.
+    pub fn sees_cell_now(
+        &self,
+        viewer: InternedId,
+        rx: u16,
+        ry: u16,
+        current: bool,
+    ) -> Option<bool> {
+        let view = self.by_owner.get_settled(&viewer)?;
+        Some(
+            view.is_revealed(rx, ry)
+                && !view.is_gap_covered(rx, ry)
+                && (!current || view.is_visible(rx, ry)),
+        )
+    }
+
     /// Returns true if the owner (or a friendly ally) currently sees the cell.
     pub fn is_cell_visible(&self, owner: InternedId, rx: u16, ry: u16) -> bool {
         self.by_owner

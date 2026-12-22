@@ -23,6 +23,10 @@ crate-type = ["cdylib"]
 [features]
 default = ["dev-overlays"]
 dev-overlays = ["vera20k/dev-overlays"]
+# *(Warpzone fork)* the warp menu's profiler; Warpzone builds turn
+# it on everywhere, so Android and desktop have the same network build
+# identity (build.rs hashes the features) and play online together.
+profiler = ["vera20k/profiler"]
 
 [target.'cfg(target_os = "android")'.dependencies]
 # The client, for entry::run_with_loop and the App it drives, with the

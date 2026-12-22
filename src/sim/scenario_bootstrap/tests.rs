@@ -177,6 +177,50 @@ fn starting_country_native_qualifier_sentinels_reach_shared_consumers() {
     }
 }
 
+/// VERA: a Vanguard slot is created as a computer House, then played by
+/// the bot as a human House, so Post_Map_Init grants it no AI money.
+#[test]
+fn vanguard_launch_slot_is_a_bot_house_without_ai_money() {
+    let mut session = one_player_battle_launch("bot.map").session().clone();
+    for (raw, difficulty) in [
+        (1, crate::skirmish_launch::AiDifficulty::Vanguard),
+        (2, crate::skirmish_launch::AiDifficulty::Hard),
+    ] {
+        session
+            .opponents
+            .push(crate::skirmish_launch::SkirmishAiSlot {
+                raw_slot_index: raw,
+                country: LaunchCountry::Russia,
+                country_random: false,
+                color_index: raw,
+                color_random: false,
+                start_position: LaunchStartPosition::Auto,
+                team: LaunchTeam::None,
+                difficulty,
+            });
+    }
+    session.use_live_house_rows();
+    let descriptor = MatchLaunchDescriptor::from_resolved(session).unwrap();
+    let mut rules = RuleSet::from_ini(&launch_fixture_ini("")).unwrap();
+    rules.general.multiplayer_ai_cm = vec![400, 0, 0];
+    let mut sim = Simulation::new();
+    initialize_skirmish_launch_houses(&mut sim, &HouseRoster::default(), &rules, &descriptor);
+    let bot = sim.interner.get("Computer1").unwrap();
+    let stock = sim.interner.get("Computer2").unwrap();
+    assert_eq!(
+        sim.house_bots().kind_of(bot),
+        crate::sim::bot::kind_by_name("vanguard")
+    );
+    assert!(sim.houses[&bot].is_human());
+    assert_eq!(sim.house_bots().kind_of(stock), None);
+    assert!(!sim.houses[&stock].is_human());
+    let before = sim.houses[&bot].economy().available_money();
+    let policy = sim.session.rule_policy();
+    apply_skirmish_ai_opening_credits(&mut sim.houses, &rules, policy);
+    assert_eq!(sim.houses[&bot].economy().available_money(), before);
+    assert!(sim.houses[&stock].economy().available_money() > before);
+}
+
 const ARES_WITH_CONST_RULES: &str = "[General]\nBaseUnit=AMCV\n[AI]\nBuildConst=GACNST\n\
      [Americans]\nStartInMultiplayer.WithConst=yes\n[VehicleTypes]\n0=AMCV\n\
      [AMCV]\nStrength=1000\nSpeed=4\nOwner=Americans\nDeploysInto=GACNST\n\

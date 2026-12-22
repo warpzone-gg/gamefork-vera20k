@@ -484,7 +484,7 @@ impl Transfers {
         let (digest, total) = key.asset(resource);
         let host = key.host;
         let game_config = game_config.ok_or_else(|| anyhow!("no asset directory"))?;
-        let directory = game_config.paths.settings_dir().join("NetworkMaps");
+        let directory = game_config.paths.machine_settings_dir().join("NetworkMaps");
         let assets = process_assets
             .manager()
             .ok_or_else(|| anyhow!("assets missing"))?;

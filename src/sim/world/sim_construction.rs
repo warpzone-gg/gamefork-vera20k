@@ -307,6 +307,7 @@ impl Simulation {
             debug_tools: Default::default(),
             frame_profiling: false,
             frame_profile: Default::default(),
+            bot_profile: Vec::new(),
             object_placement_scope: Default::default(),
             buildup_bypass: false,
             reflected_warhead: Default::default(),
@@ -392,6 +393,8 @@ impl Simulation {
             replaying_recorded_commands: false,
             trigger_runtime: TriggerRuntime::default(),
             ext_modules: Default::default(),
+            house_bots: Default::default(),
+            match_file_requests: Vec::new(),
         };
         debug_assert_eq!(out.scenario_rng.state(), out.main_rng.state());
         // Authoritative map bounds are session state, known at construction —

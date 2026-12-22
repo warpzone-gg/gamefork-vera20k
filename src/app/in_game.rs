@@ -117,7 +117,7 @@ impl App {
     /// Shared by the EXIT return and the campaign restart (`0x006863E0`
     /// stops the elapsed clock, theme, sounds and speech before
     /// Start_Scenario).
-    fn retire_running_scenario(state: &mut AppState) {
+    pub(crate) fn retire_running_scenario(state: &mut AppState) {
         // Close out the last frame before retiring its movie hold or
         // returning its transport to the shell.
         crate::app::match_runtime::sim_tick_driver::finish_threaded_frame(state);

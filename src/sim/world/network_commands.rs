@@ -150,6 +150,17 @@ pub fn network_command_queues<'w>(
 }
 
 impl Simulation {
+    /// *(Warpzone fork)* A save restored into a running network
+    /// match (`app::match_files`): the queued future events of the save are
+    /// what each peer happened to have received or issued by then, so they
+    /// differ between peers. Every peer drops them all; the restarted
+    /// lockstep starts from empty queues, as a fresh match does.
+    pub fn clear_pending_network_commands(&mut self) {
+        self.pending_commands.clear();
+        let local = self.local_commands.len();
+        self.local_commands.take_prefix(local).for_each(drop);
+        self.match_file_requests.clear();
+    }
     pub fn synchronized_network_command_count(&self) -> usize {
         self.pending_commands.native_len()
     }

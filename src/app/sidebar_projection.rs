@@ -1229,6 +1229,14 @@ impl SidebarModel {
         if *local_owner != owner {
             return Vec::new();
         }
+        // *(Warpzone fork)* A spectator's view of a House played by
+        // a bot or the computer (`warpzone::spectate`), the player's own
+        // handed-away House included: nobody clicked this sidebar, so no
+        // LinkFactory link exists; its Factories are read directly.
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        if crate::app::warpzone_hooks::blocks_orders() {
+            return spectated_factory_statuses(sim, owner);
+        }
         strips
             .saved_identities()
             .into_iter()
@@ -1630,7 +1638,7 @@ impl SidebarModel {
     }
 
     /// A fired scroll arrow or scroll command; see [`CameoStrips::queue_scroll`].
-    pub(crate) fn queue_scroll(
+    pub fn queue_scroll(
         &mut self,
         tab: crate::ui::sidebar::SidebarTab,
         down: bool,
@@ -1732,6 +1740,45 @@ impl SidebarModel {
     pub(crate) fn set_observer_clock(&mut self, owner: &str, seconds: i32) {
         self.displayed_credits.insert(owner.to_owned(), seconds);
     }
+}
+
+/// *(Warpzone fork)* What each Factory of a spectated House
+/// (not the local one) is building, for the sidebar's cameos: the held
+/// object with its progress, ready flag and hold state.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+fn spectated_factory_statuses(
+    sim: &Simulation,
+    owner: InternedId,
+) -> Vec<crate::ui::sidebar::CameoFactoryStatus> {
+    use crate::sim::production::ProductionCategory as C;
+    [
+        C::Building,
+        C::Defense,
+        C::Infantry,
+        C::Vehicle,
+        C::Aircraft,
+        C::Ship,
+    ]
+    .into_iter()
+    .filter_map(|category| {
+        sim.production()
+            .factories()
+            .view(owner, category)
+            .map(|factory| (category, factory))
+    })
+    .filter_map(|(category, factory)| {
+        let object = factory.object?;
+        let is_ready = factory.complete_object().is_some();
+        let running = factory.is_running();
+        Some(crate::ui::sidebar::CameoFactoryStatus {
+            type_id: category.build_type(object.type_id),
+            progress: factory.progress,
+            is_ready,
+            is_building: !is_ready && running,
+            is_on_hold: !is_ready && !running,
+        })
+    })
+    .collect()
 }
 
 /// Project comparison fields from their existing owners. The full build

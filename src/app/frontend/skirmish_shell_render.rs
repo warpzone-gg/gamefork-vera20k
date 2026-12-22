@@ -1086,6 +1086,7 @@ pub fn render_skirmish_shell_to_target(
         build_shell_text_draws(
             &renderer.bit_font,
             &layout,
+            skirmish_shell_state,
             &parent_statics,
             page_paint.texts,
         )

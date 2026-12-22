@@ -834,7 +834,12 @@ impl Simulation {
             .as_ref()
             .expect("validated overlay cache")
             .occupied_entries();
-        let native_tiberium_stats = if retains_snapshot_continuation(&self.session) {
+        // VERA (Warpzone fork): a spectator's copy of a running
+        // match keeps the saved queues, which are the host's live ones
+        // (`snapshot::with_running_state_kept`).
+        let native_tiberium_stats = if retains_snapshot_continuation(&self.session)
+            || crate::util::spectator_load::running_state_kept()
+        {
             crate::sim::ore_growth::NativeTiberiumRebuildStats::default()
         } else {
             rebuild_native_tiberium_queues_after_snapshot_load(

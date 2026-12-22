@@ -739,6 +739,23 @@ impl LanUdpTransport {
         self.lock().lan_scope()
     }
 
+    /// *(Warpzone fork)* A running match restarts from a save: the
+    /// same peers on fresh private channels under `scope`, so the old
+    /// timeline's packets (other epoch/revision) are dropped on arrival.
+    pub fn renew_lan_scope(&mut self, scope: SessionScope) -> io::Result<()> {
+        let mut io = self.lock();
+        if !matches!(io.lan_scope, Some(LanScopeState::Active(_))) {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "no active LAN match scope to renew",
+            ));
+        }
+        io.clear_pending_sends();
+        io.connections.renew_peers();
+        io.lan_scope = Some(LanScopeState::Active(scope));
+        Ok(())
+    }
+
     pub fn clear_lan_scope(&mut self) {
         self.lock().clear_lan_scope();
     }

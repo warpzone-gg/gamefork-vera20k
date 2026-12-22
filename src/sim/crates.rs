@@ -29,11 +29,13 @@
 //! Part of `sim/` — depends on `rules/`, `map/` grid types and other `sim/`
 //! modules only. Never on render/, ui/, audio/, net/.
 
-mod effects;
-mod pickup;
+pub(crate) mod effects;
+pub(crate) mod pickup;
 mod runtime;
 mod speed;
 pub(crate) use vera20k_sim_world::sim::crates::state;
+
+pub use effects::{UPGRADE_KINDS, UpgradeKind};
 
 #[cfg(test)]
 pub(crate) use pickup::multiplayer_eligible_slot;
@@ -43,8 +45,9 @@ pub(crate) use speed::apply_speed_crate;
 #[cfg(test)]
 pub(crate) use effects::{Multiplier, apply_multiplier_crate};
 
+pub(crate) use effects::grant_upgrade;
 pub(crate) use effects::{HEAL_PERIOD, with_crate_heal};
-pub use effects::{UPGRADE_KINDS, UpgradeKind};
+pub(crate) use pickup::upgrade_crate_sound;
 pub(crate) use pickup::{crate_pickup_due, pickup_crate};
 pub(crate) use runtime::tick_crate_regeneration;
 pub(crate) use state::CrateSlotUpdates;
@@ -297,6 +300,15 @@ fn place_scenario_start_crates_with_failure(
         });
     }
     let requested = scenario_start_crate_count(&rules.crate_rules, player_count);
+    // *(VERA, Warpzone fork)* the setup's crate amount: half
+    // (at least one), normal, twice or four times as many.
+    let cap = |n: i32| n.min(state::CRATE_SLOT_CAPACITY as i32 - 1);
+    let requested = match session.game_options().warp.crate_amount {
+        0 if requested > 0 => ((requested + 1) / 2).max(1),
+        2 => cap(requested.saturating_mul(2)),
+        3 => cap(requested.saturating_mul(4)),
+        _ => requested,
+    };
     if requested <= 0 {
         return Ok(CratePlacement {
             requested,
@@ -1568,6 +1580,23 @@ pub(crate) mod tests {
         registry: &OverlayTypeRegistry,
     ) -> Vec<(u16, u16)> {
         cells_with_overlay(overlays, registry, "WOOD")
+    }
+
+    /// *(VERA)* The setup's crate amount: fewer halves (rounding up), four
+    /// times as many multiplies the `[CrateRules]` count.
+    #[cfg(tests_sim_c_g)]
+    #[test]
+    fn warp_crate_amount_scales_the_start_count() {
+        let rules = crate_ruleset("CrateMinimum=3\nCrateMaximum=255\n");
+        let registry = rules.overlay_registry();
+        let grid = PathGrid::test_all_passable(MAP, MAP);
+        for (amount, expected) in [(0, 2), (1, 3), (3, 12)] {
+            let mut sim = sim_with_grid(7);
+            sim.install_fixture_path_grid(Some(&grid));
+            sim.session.game_options_mut_for_test().warp.crate_amount = amount;
+            let result = place_scenario_start_crates(&mut sim, &rules, registry, 1);
+            assert_eq!(result.requested, expected, "amount {amount}");
+        }
     }
 
     #[cfg(tests_sim_c_g)]

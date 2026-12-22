@@ -49,6 +49,7 @@ fn generated_houses(rules: &RuleSet, native: &Value) -> Simulation {
                 handle: None,
                 difficulty: HouseDifficulty::Normal,
                 commander: None,
+                bot: None,
                 ai_profile: crate::rules::vera_ai::AiProfile::Vera,
                 previous_vera: false,
                 bot_seat: false,

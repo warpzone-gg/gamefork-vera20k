@@ -141,6 +141,9 @@ pub fn webgl_fallback(device: &wgpu::Device) -> bool {
 pub struct GpuFrame {
     pub texture: wgpu::Texture,
     surface: Option<wgpu::SurfaceTexture>,
+    /// *(Warpzone fork)* a frame drawn larger than the window,
+    /// copied scaled down into it at present (`GpuContext::set_min_frame`).
+    downscale: Option<(Arc<super::scaled_copy::ScaledSurface>, wgpu::Device)>,
     web_present: Option<Arc<web_present::WebPresent>>,
 }
 
@@ -149,6 +152,7 @@ impl GpuFrame {
         Self {
             texture: surface.texture.clone(),
             surface: Some(surface),
+            downscale: None,
             web_present: None,
         }
     }
@@ -156,6 +160,33 @@ impl GpuFrame {
     /// Hand the acquired surface texture to the queue. wgpu 30 moved
     /// presentation off `SurfaceTexture`, so the caller passes its queue.
     pub fn present(self, queue: &wgpu::Queue) {
+        if let (Some(surface), Some((copy, device))) = (&self.surface, &self.downscale) {
+            let view = surface.texture.create_view(&Default::default());
+            let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Small window"),
+            });
+            {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("Small window"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &view,
+                        resolve_target: None,
+                        depth_slice: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                let size = surface.texture.size();
+                copy.draw(&mut pass, None, [0, 0, size.width, size.height]);
+            }
+            queue.submit([encoder.finish()]);
+        }
         if let Some(surface) = self.surface {
             if let Some(presenter) = self.web_present {
                 presenter.present(&surface);
@@ -201,6 +232,7 @@ impl CaptureTarget {
         GpuFrame {
             texture: self.texture.clone(),
             surface: None,
+            downscale: None,
             web_present: None,
         }
     }
@@ -263,6 +295,14 @@ pub struct GpuContext {
     /// Exact identity returned by the adapter that backs this context.
     adapter_info: wgpu::AdapterInfo,
     capture_target: Option<CaptureTarget>,
+    /// *(Warpzone fork)* the smallest frame drawn, and while the
+    /// window is smaller: the window's own surface configuration and the
+    /// frame-sized target copied scaled into it (`set_min_frame`).
+    min_frame: Option<(u32, u32)>,
+    small_window: Option<(
+        wgpu::SurfaceConfiguration,
+        Arc<super::scaled_copy::ScaledSurface>,
+    )>,
     /// Frames drawn while the window is minimised or hidden (a dashboard
     /// streaming a spectator), so its picture keeps coming. Created on first
     /// use and sized with the window.
@@ -401,6 +441,8 @@ impl GpuContext {
             timer: super::gpu_timer::GpuTimer::default(),
             color_vision: super::color_vision::ColorVisionFilter::new(),
             web_present: None,
+            min_frame: None,
+            small_window: None,
         })
     }
 
@@ -739,12 +781,79 @@ impl GpuContext {
             surface_format,
             adapter_info,
             capture_target,
+            min_frame: None,
+            small_window: None,
             #[cfg(feature = "telemetry-dashboard")]
             offscreen_frame: Mutex::new(None),
             timer,
             color_vision: super::color_vision::ColorVisionFilter::new(),
             web_present,
         })
+    }
+
+    /// *(Warpzone fork)* Draw frames of `min` at least (a
+    /// splitscreen tile, `warpzone::split::min_frame`): a smaller window gets
+    /// a frame of its shape that holds `min`, scaled down into it at present.
+    /// `config` then holds the frame's size, which every pass draws at.
+    pub fn set_min_frame(&mut self, min: Option<(u32, u32)>) {
+        self.min_frame = min;
+        let (width, height) = self.window_size();
+        self.resize(width, height);
+    }
+
+    /// The window's own pixels (the surface), whatever size the frame is.
+    pub fn window_size(&self) -> (u32, u32) {
+        match &self.small_window {
+            Some((config, _)) => (config.width, config.height),
+            None => (self.config.width, self.config.height),
+        }
+    }
+
+    /// A pointer event of the window in frame pixels (`set_min_frame`).
+    pub fn window_event_in_frame(
+        &self,
+        event: winit::event::WindowEvent,
+    ) -> winit::event::WindowEvent {
+        use winit::event::WindowEvent as E;
+        let Some((window, _)) = &self.small_window else {
+            return event;
+        };
+        let (sx, sy) = (
+            f64::from(self.config.width) / f64::from(window.width.max(1)),
+            f64::from(self.config.height) / f64::from(window.height.max(1)),
+        );
+        match event {
+            E::CursorMoved {
+                device_id,
+                position,
+            } => E::CursorMoved {
+                device_id,
+                position: winit::dpi::PhysicalPosition::new(position.x * sx, position.y * sy),
+            },
+            other => other,
+        }
+    }
+
+    /// *(Warpzone fork)* A hidden warp standby renders offscreen
+    /// like a hidden capture; at its take-over it draws to the window.
+    pub fn present_to_window(&mut self) {
+        if self.capture_target.take().is_some() {
+            let size = self
+                .window
+                .as_ref()
+                .map_or(winit::dpi::PhysicalSize::new(0, 0), |window| window.inner_size());
+            if size.width > 0 && size.height > 0 {
+                self.config.width = size.width;
+                self.config.height = size.height;
+            }
+            if let Some(surface) = self
+                .surface
+                .get_mut()
+                .unwrap_or_else(PoisonError::into_inner)
+            {
+                surface.configure(&self.device, &self.config);
+            }
+        }
     }
 
     /// The logical GPU device, which buffers, textures and pipelines are
@@ -982,6 +1091,43 @@ impl GpuContext {
         self.handoff.waiter().wait();
         self.config.width = width;
         self.config.height = height;
+        self.small_window = None;
+        if let Some((min_w, min_h)) = self.min_frame
+            && self.capture_target.is_none()
+            && (width < min_w || height < min_h)
+        {
+            // The window's shape, holding `min`: scale = window / frame.
+            let scale = (width as f32 / min_w as f32).min(height as f32 / min_h as f32);
+            let frame = (
+                ((width as f32 / scale).ceil() as u32).max(min_w),
+                ((height as f32 / scale).ceil() as u32).max(min_h),
+            );
+            let mut window = self.config.clone();
+            (window.width, window.height) = (width, height);
+            let copy = super::scaled_copy::ScaledSurface::new(
+                &self.device,
+                "Small window frame",
+                self.config.format,
+                frame,
+                None,
+            );
+            copy.place(&self.queue, (0.0, 0.0), scale, false);
+            if let Some(surface) = self
+                .surface
+                .get_mut()
+                .unwrap_or_else(PoisonError::into_inner)
+            {
+                surface.configure(&self.device, &window);
+            }
+            (self.config.width, self.config.height) = frame;
+            self.small_window = Some((window, Arc::new(copy)));
+            log::info!(
+                "Window {width}x{height}: frames of {}x{} scaled down",
+                frame.0,
+                frame.1
+            );
+            return;
+        }
         if let Some(surface) = self
             .surface
             .get_mut()
@@ -1027,12 +1173,19 @@ impl GpuContext {
         self.handoff.waiter().wait();
         self.config.present_mode = mode;
         self.config.desired_maximum_frame_latency = latency;
+        // *(Warpzone fork)* a small window's surface keeps its own
+        // size (`set_min_frame`).
+        if let Some((window, _)) = &mut self.small_window {
+            window.present_mode = mode;
+            window.desired_maximum_frame_latency = latency;
+        }
+        let window = self.small_window.as_ref().map(|(window, _)| window);
         if let Some(surface) = self
             .surface
             .get_mut()
             .unwrap_or_else(PoisonError::into_inner)
         {
-            surface.configure(&self.device, &self.config);
+            surface.configure(&self.device, window.unwrap_or(&self.config));
         }
         log::info!("Surface present mode: {mode:?}");
     }
@@ -1092,13 +1245,18 @@ impl GpuContext {
                         .create_surface(window.clone())
                         .context("recreate lost wgpu surface")?;
                 }
-                surface.configure(&self.device, &self.config);
+                let window = self.small_window.as_ref().map(|(window, _)| window);
+                surface.configure(&self.device, window.unwrap_or(&self.config));
             }
             Ok(surface.get_current_texture())
         })
         .map(|frame| {
             frame.map(|surface| {
-                let frame = GpuFrame::from_surface(surface);
+                let mut frame = GpuFrame::from_surface(surface);
+                if let Some((_, copy)) = &self.small_window {
+                    frame.texture = copy.color_texture().clone();
+                    frame.downscale = Some((Arc::clone(copy), self.device.clone()));
+                }
                 match &self.web_present {
                     Some(present) => GpuFrame {
                         texture: present.texture.clone(),

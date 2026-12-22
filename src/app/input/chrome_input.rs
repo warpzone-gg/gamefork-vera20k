@@ -51,7 +51,8 @@ use winit::event::MouseButton;
 
 #[path = "command_bar_input.rs"]
 mod command_bar;
-pub(crate) use command_bar::{places as command_bar_places, tooltips as command_bar_tooltips};
+pub use command_bar::places as command_bar_places;
+pub(crate) use command_bar::tooltips as command_bar_tooltips;
 
 use crate::app::PlatformState;
 use crate::app::audio_runtime::AppAudioRuntime;

@@ -990,6 +990,12 @@ at.options.high_terrain_lift,
         self.lifecycle.object_alive()
     }
 
+    /// *(Warpzone fork)* Its health and the frame of its last
+    /// shot, for the touch team buttons' blink (`warpzone::touch_ui`).
+    pub fn health_and_last_shot(&self) -> (i32, i64) {
+        (self.health.current(), self.last_fire_frame.frame())
+    }
+
     pub fn in_limbo(&self) -> bool {
         self.lifecycle.in_limbo()
     }

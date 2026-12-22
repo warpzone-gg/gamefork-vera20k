@@ -570,7 +570,12 @@ fn harvester_choice(
             gatherers: house.tracking().resource_gatherers(),
             destinations: house.tracking().resource_destinations(),
             harvesters_per_refinery: house.difficulty_value(&rules.general.harvesters_per_refinery),
-            slave_miners: house.difficulty_value(&rules.ai_slave_miner_number),
+            slave_miners: crate::sim::house_state::house_row(
+                rules,
+                house,
+                "AISlaveMinerNumber",
+                &rules.ai_slave_miner_number,
+            ),
             current_iq: house.current_iq(),
             iq_harvester: rules.general.iq_harvester,
             no_ore: house.harvester_no_ore(),

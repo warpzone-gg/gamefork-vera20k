@@ -21,7 +21,7 @@ pub use layout::{
     RANDOM_MAP_TITLE_KEY, RIGHT_PANEL_WIDTH, RandomMapSetupControl,
     RandomMapSetupLayout, RectPx, SKIRMISH_LONG_ROW_COUNT, SKIRMISH_ROW_COUNT, SavedSeedLayout,
     SavedSeedMode, SkirmishCheckboxId,
-    SkirmishRowRects, SkirmishShellLayout, GAME_TYPE_STATIC, MAP_LABEL_STATIC, TITLE_STATIC,
+    SkirmishRowRects, SkirmishShellLayout, GAME_TYPE_STATIC, MAP_LABEL_STATIC, SEAT_MENU, TEAM_MENU, TITLE_STATIC,
     SkirmishTrackbarId, checkbox_icon_rect,
     checkbox_text_rect, combo_arrow_hit_rect, combo_arrow_rect, combo_dropdown_row_rect,
     combo_centred_text_rect, combo_face_rect, combo_swatch_rect, combo_text_rect, compute_choose_map_modal_layout,

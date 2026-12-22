@@ -780,6 +780,16 @@ pub enum SkirmishAiRowType {
     Easy,
     Normal,
     Hard,
+    /// *(VERA, Warpzone fork)* The Vanguard Rust bot
+    /// ([`crate::sim::bot`]) plays this slot instead of the stock AI.
+    Vanguard,
+    /// *(VERA)* The CnCNet client's custom AIs at Hard
+    /// ([`AiDifficulty::map_code`]).
+    CncBrutal,
+    CncExtreme,
+    CncNightmare,
+    /// *(VERA)* The Marshal Rust bot.
+    Marshal,
     Vera,
     /// VERA: the bot module [`SkirmishShellState::bots`]`[n]` plays the row
     /// (RFC 0001 6j); its house has the Normal computer's difficulty.
@@ -787,6 +797,20 @@ pub enum SkirmishAiRowType {
 }
 
 impl SkirmishAiRowType {
+    /// The rows the AI type combobox offers before the Bots folder's, in order.
+    pub const ALL: [Self; 10] = [
+        Self::None,
+        Self::Easy,
+        Self::Normal,
+        Self::Hard,
+        Self::Vera,
+        Self::Marshal,
+        Self::Vanguard,
+        Self::CncBrutal,
+        Self::CncExtreme,
+        Self::CncNightmare,
+    ];
+
     /// The row's word in a room's options; no room offers bots, which
     /// read as Normal.
     pub const fn item_data(self) -> i32 {
@@ -805,6 +829,11 @@ impl SkirmishAiRowType {
             Self::None => None,
             Self::Easy => Some(AiDifficulty::Easy),
             Self::Normal | Self::Bot(_) => Some(AiDifficulty::Normal),
+            Self::Vanguard => Some(AiDifficulty::Vanguard),
+            Self::CncBrutal => Some(AiDifficulty::CncBrutal),
+            Self::CncExtreme => Some(AiDifficulty::CncExtreme),
+            Self::CncNightmare => Some(AiDifficulty::CncNightmare),
+            Self::Marshal => Some(AiDifficulty::Marshal),
             Self::Hard => Some(AiDifficulty::Hard),
             Self::Vera => Some(AiDifficulty::Vera),
         }
@@ -818,6 +847,12 @@ impl SkirmishAiRowType {
             Self::Easy => ("GUI:AIEasy", "Easy"),
             Self::Normal => ("GUI:AINormal", "Normal"),
             Self::Hard => ("GUI:AIHard", "Hard"),
+            // No string table key: the text is shown as it is.
+            Self::Vanguard => ("", "Vanguard"),
+            Self::CncBrutal => ("", "Brutal AI"),
+            Self::CncExtreme => ("", "Extreme AI"),
+            Self::CncNightmare => ("", "Nightmare AI"),
+            Self::Marshal => ("", "Marshal"),
             Self::Vera => ("VERA:DifficultyVera", "VERA AI"),
             Self::Bot(_) => ("VERA:Bot", "Bot"),
         }

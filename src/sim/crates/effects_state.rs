@@ -27,6 +27,33 @@ pub struct CrateMultipliers {
     /// often the object took the Range, Rate of Fire, HP and Healing crates.
     #[serde(default)]
     extra_levels: [u16; UPGRADE_KINDS - STOCK_UPGRADE_KINDS],
+    /// *(VERA, Warpzone fork)* Promotion Upgrades
+    /// (`GameOptions::promotion_upgrades`): kill points earned while elite
+    /// toward the next promotion.
+    #[serde(default)]
+    promotion_points: i64,
+    /// The promotions past elite earned so far; each takes the option's
+    /// factor times the points of the one before
+    /// ([`CrateMultipliers::add_promotion_points`]).
+    #[serde(default)]
+    promotions: u16,
+}
+
+/// The points promotion `promotions` past elite takes: `base` times
+/// `factor` percent, once more for each promotion before it, rounded up at
+/// each step in integers so every platform agrees, and held below an
+/// unreachable ceiling.
+pub fn promotion_step(base: i64, factor: u16, promotions: u16) -> i64 {
+    const CEILING: i64 = i64::MAX / 1024;
+    let factor = i64::from(factor.max(100));
+    let mut step = base;
+    for _ in 0..=promotions {
+        if factor == 100 || step >= CEILING {
+            break;
+        }
+        step = (step.saturating_mul(factor) + 99) / 100;
+    }
+    step.min(CEILING)
 }
 
 impl Default for CrateMultipliers {
@@ -37,6 +64,8 @@ impl Default for CrateMultipliers {
             firepower: NativeF64Bits::ONE,
             levels: [0; STOCK_UPGRADE_KINDS],
             extra_levels: [0; UPGRADE_KINDS - STOCK_UPGRADE_KINDS],
+            promotion_points: 0,
+            promotions: 0,
         }
     }
 }
@@ -48,6 +77,8 @@ impl crate::util::sparse::SparseDefault for CrateMultipliers {
             firepower: NativeF64Bits::ONE,
             levels: [0; STOCK_UPGRADE_KINDS],
             extra_levels: [0; UPGRADE_KINDS - STOCK_UPGRADE_KINDS],
+            promotion_points: 0,
+            promotions: 0,
         };
         &DEFAULT
     }
@@ -148,6 +179,41 @@ impl CrateMultipliers {
     }
 
     /// Whether the object took any Range crate.
+    /// An elite object's kill `points` toward its promotions past elite.
+    /// Rookie to veteran and veteran to elite each take `cost *
+    /// VeteranRatio` points; with a `factor` in percent (150 is 1.5x) the
+    /// first promotion past elite takes `factor` times that, and each one
+    /// after `factor` times the one before (100: each the same). Returns how
+    /// many promotions the points completed; the remainder carries over.
+    pub fn add_promotion_points(
+        &mut self,
+        points: i32,
+        cost: i32,
+        veteran_ratio: f64,
+        factor: u16,
+    ) -> u32 {
+        let base = (f64::from(cost.max(1)) * veteran_ratio).ceil().max(1.0) as i64;
+        self.promotion_points = self
+            .promotion_points
+            .saturating_add(i64::from(points.max(0)));
+        let mut completed = 0;
+        loop {
+            let step = promotion_step(base, factor, self.promotions);
+            if self.promotion_points < step || completed >= 1024 {
+                return completed;
+            }
+            self.promotion_points -= step;
+            self.promotions = self.promotions.saturating_add(1);
+            completed += 1;
+        }
+    }
+
+    /// The points toward the next promotion past elite and the promotions
+    /// past elite earned, for the state hash.
+    pub const fn promotion_progress(&self) -> (i64, u16) {
+        (self.promotion_points, self.promotions)
+    }
+
     pub fn has_range(&self) -> bool {
         self.level(UpgradeKind::Range) > 0
     }

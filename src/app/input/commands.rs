@@ -1074,6 +1074,10 @@ pub fn preferred_local_owner_name(sim_runtime: &SimHost) -> Option<String> {
 /// issued and presentation draws no local-owner state. Selection, structure
 /// counts and roster order never stand in for it.
 pub fn preferred_local_owner(sim_runtime: &SimHost) -> Option<String> {
+    // *(Warpzone fork)* a spectator watching through a House's eyes.
+    if let Some(viewed) = crate::app::warpzone_hooks::viewed_house() {
+        return Some(viewed);
+    }
     sim_runtime.local_player_owner().map(str::to_owned)
 }
 
@@ -1092,6 +1096,24 @@ pub fn schedule_command_in_sim(
     // The ordinary client producer is behind the native54F200/6930A0 lock
     // gates. Escape's modal remains usable: its speed/exit records have
     // their existing authoritative owners and are not tactical orders.
+    // *(Warpzone fork)* a spectator gives no tactical orders.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    if crate::app::warpzone_hooks::blocks_orders()
+        && !matches!(
+            &payload,
+            Command::SetGameSpeed { .. }
+                | Command::LiveGameSpeed { .. }
+                | Command::SetLatencyFudge { .. }
+                | Command::ExitMatch
+                | Command::RemovePlayer { .. }
+                | Command::SetHouseControl { .. }
+                | Command::AddHouse { .. }
+                | Command::SetMatchRule { .. }
+                | Command::MatchFile { .. }
+        )
+    {
+        return None;
+    }
     if sim.session().input_locked()
         && !matches!(
             &payload,
@@ -1314,6 +1336,35 @@ pub fn encode_ordinary_local_command(
         }
         Command::CycleProducerFocus { category } => {
             let record = sim.encode_cycle_producer_record(owner, category)?;
+            Some(CommandEnvelope::synchronized(record, execute_tick))
+        }
+        Command::SetHouseControl {
+            house,
+            control,
+            sender,
+        } => {
+            let record = sim.encode_house_control_record(owner, house, control, sender)?;
+            Some(CommandEnvelope::synchronized(record, execute_tick))
+        }
+        Command::AddHouse {
+            country,
+            ally,
+            control,
+            sender,
+        } => {
+            let record = sim.encode_add_house_record(owner, country, ally, control, sender)?;
+            Some(CommandEnvelope::synchronized(record, execute_tick))
+        }
+        Command::SetMatchRule { rule, value } => {
+            let record = sim.encode_match_rule_record(owner, rule, value)?;
+            Some(CommandEnvelope::synchronized(record, execute_tick))
+        }
+        Command::SetAttackMoveBuildings { on } => {
+            let record = sim.encode_attack_move_buildings_record(owner, on)?;
+            Some(CommandEnvelope::synchronized(record, execute_tick))
+        }
+        Command::MatchFile { action, id, text } => {
+            let record = sim.encode_match_file_record(owner, action, id, &text)?;
             Some(CommandEnvelope::synchronized(record, execute_tick))
         }
         Command::LiveGameSpeed { speed } => {

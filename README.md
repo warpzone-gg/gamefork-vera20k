@@ -1,237 +1,129 @@
-<img src="docs/images/new-conscirpt-hero-image.png" alt="VERA20K hero image" width="100%">
+> Forked from [VERA20k](https://github.com/YuriPlanet/vera20k) by its contributors; all credit for the engine goes to them.
 
-<p align="center" dir="ltr">
-  <a href="docs/readme/README.vi.md" lang="vi">Tiếng Việt</a> · <a href="docs/readme/README.sv.md" lang="sv">Svenska</a> · <a href="docs/readme/README.zh-CN.md" lang="zh-CN">简体中文</a> · <a href="docs/readme/README.zh-TW.md" lang="zh-TW">繁體中文</a> · <a href="docs/readme/README.de.md" lang="de">Deutsch</a> · <a href="docs/readme/README.ar.md" lang="ar" dir="rtl"><img src="docs/images/readme-arabic.svg" height="24" align="top" alt="العربية"></a> · <a href="docs/readme/README.es.md" lang="es">Español</a> · <a href="docs/readme/README.ko.md" lang="ko">한국어</a> · <a href="docs/readme/README.ru.md" lang="ru">Русский</a> · <a href="docs/readme/README.th.md" lang="th">ไทย</a> · <a href="docs/readme/README.tr.md" lang="tr">Türkçe</a> · <strong>English</strong>
-</p>
-<p align="center" dir="ltr">
-  <a href="https://github.com/YuriPlanet/vera20k/actions/workflows/linux.yml?query=branch%3Amain" title="Latest Linux library test run (run manually)"><img src="https://github.com/YuriPlanet/vera20k/actions/workflows/linux.yml/badge.svg?branch=main" alt="Linux library tests" height="23" align="middle"></a>
-  <a href="https://github.com/YuriPlanet/vera20k/actions/workflows/windows.yml?query=branch%3Amain" title="Latest Windows library test run (run manually)"><img src="https://github.com/YuriPlanet/vera20k/actions/workflows/windows.yml/badge.svg?branch=main" alt="Windows library tests" height="23" align="middle"></a>
-  <a href="https://discord.gg/kmjRUn5m5F"><img src="https://img.shields.io/badge/dynamic/xml?url=https://badgen.net/discord/online-members/kmjRUn5m5F&amp;query=substring-after%28/%2A/%40aria-label%2C%20%27%3A%20%27%29&amp;label=VERA20K%20Discord&amp;style=flat&amp;color=5865F2&amp;logo=discord&amp;logoColor=white&amp;cacheSeconds=3600" alt="Join Discord" height="23" align="middle"></a>
-  <img src="https://img.shields.io/badge/VERA20K_QQ-1097193563-1EBAFC?style=flat&amp;logo=qq&amp;logoColor=white" alt="QQ group (VERA20K)" height="23" align="middle">
-  <img src="https://img.shields.io/badge/RA20K.com_QQ-319832195-1EBAFC?style=flat&amp;logo=qq&amp;logoColor=white" alt="QQ group (RA20K.com)" height="23" align="middle">
+<h1 align="center">VERA20k on Warpzone</h1>
+
+<p align="center">
+  <b>Red Alert 2: Yuri's Revenge on VERA20k's new engine, with online play, warp mode and touch controls through <a href="https://warpzone.gg">warpzone.gg</a>.</b><br>
+  Linux · Windows · macOS · Android
 </p>
 
-<!-- Keep all translated READMEs (docs/readme/) in sync when changing the text below. -->
+<p align="center">
+  <a href="https://github.com/warpzone-gg/gamefork-vera20k/releases"><img alt="Release" src="https://img.shields.io/github/v/release/warpzone-gg/gamefork-vera20k?include_prereleases&label=release"></a>
+  <a href="LICENSE-GPL"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
+  <a href="https://warpzone.gg"><img alt="Play on warpzone.gg" src="https://img.shields.io/badge/play-warpzone.gg-8a2be2"></a>
+</p>
 
-# VERA20K
+<p align="center">
+  <img src=".github/readme/skirmish.jpg" alt="A Soviet AI base in a VERA20k skirmish" width="880">
+</p>
 
-VERA20K is a community-led open-source reimplementation of the Red Alert 2: Yuri's Revenge engine
-in Rust. Bring your own copy of the game to start developing or gaming.
+**This repository is AI-led:** it is written and maintained by AI agents.
+It builds features on top of the upstream project
+[VERA20k](https://github.com/YuriPlanet/vera20k), a from-scratch Rust
+reimplementation of the Command & Conquer: Yuri's Revenge engine, and it runs
+through [warpzone.gg](https://warpzone.gg), a platform for playing games
+online together. Engine work belongs upstream; this fork adds what Warpzone
+needs and a few gameplay extras, and follows upstream closely.
 
-VERA20K is made by gamers, for gamers, and gamers have the final say in where it goes.
+> [!IMPORTANT]
+> **Disclaimers.** This project is not affiliated with, endorsed by or
+> sponsored by Electronic Arts, the owners of Command & Conquer and Red
+> Alert 2, nor by the VERA20k maintainers. It contains **no game files**: to
+> play you need your own, lawfully owned copy of Red Alert 2 with Yuri's
+> Revenge (for example from Steam or the EA app). Command & Conquer, Red Alert
+> and Yuri's Revenge are trademarks of Electronic Arts Inc.
 
-<img src="docs/images/vera20k-screenshots.png" alt="VERA20K skirmish setup screen and in-game view" width="100%">
+## Play
 
-## Download and play
+1. Install the **Warpzone launcher** from [warpzone.gg](https://warpzone.gg)
+   and pick **VERA20k** in its library. The launcher installs and updates the
+   game for your platform.
+2. Point it at your Red Alert 2 folder, the one with `ra2md.mix`. On Android,
+   send the folder from your PC with the launcher's game-file transfer and
+   choose it in the app.
+3. Play skirmish against the AI, the campaign, or host an online game in the
+   launcher: pick the map, mode, AI opponents and sides, and start when
+   everyone is in. Every player needs their own copy of the game.
 
-1. Install Red Alert 2: Yuri's Revenge from Steam or the EA app.
-2. Download VERA20K for your system from the [releases page](https://github.com/YuriPlanet/vera20k/releases/latest).
-3. Open the download and follow the setup instructions.
+Every release is also on the
+[releases page](https://github.com/warpzone-gg/gamefork-vera20k/releases),
+for Linux (x86_64), Windows (x86_64), macOS (universal, 11 or newer) and
+Android (arm64, Vulkan). Started on its own, the game reads its game folder
+from `VERA.INI` (`[Paths] GameDir`, see [VERA.INI.example](VERA.INI.example)).
 
-**On a Mac**, copy the entire Yuri’s Revenge game folder from your Windows installation.
-Choose the DMG ending in `macos-arm64.dmg` for Apple silicon or `macos-x64.dmg` for Intel.
-Drag VERA20K to Applications and open it. If prompted, select the folder that contains
-both `ra2md.mix` and `ra2.mix`.
+**macOS:** the app is signed ad hoc and not notarized (there is no Apple
+developer account behind it). Installed by the launcher it starts normally;
+started by hand, right-click `VERA20K.app` and choose **Open** once (macOS 15:
+*System Settings → Privacy & Security → Open Anyway*).
 
-Stuck? See the [help page](https://vera20k.org/help).
+## What this fork adds
 
-On an Android phone or tablet with a 64-bit ARM chip? From v0.4.8, get the APK from the [Android releases](https://github.com/YuriPlanet/vera20k-shell/releases).
+<sub>Screenshots: VERA20k on Linux with the retail game files, a skirmish between two Hard AIs.</sub>
 
-On a Nintendo Switch? Try the unofficial [homebrew port](https://gitee.com/chumenzuoguai/vera20k-switch/releases) by chumenzuoguai.
+<table>
+<tr>
+<td width="50%"><img src=".github/readme/base.jpg" alt="An AI base five minutes into a skirmish"></td>
+<td width="50%"><img src=".github/readme/terrain.jpg" alt="Gem fields below a cliff"></td>
+</tr>
+</table>
 
-On a HarmonyOS PC? Try the unofficial [HRA20K port](https://github.com/IChuJianI/HRA20K/releases) by IChuJianI.
+- **Online through Warpzone**: rooms, friends, invites and NAT traversal from
+  the launcher; players who drop rejoin and get their House back, newcomers
+  take over an AI's House, others watch a running match.
+- **Warp mode**: the game starts straight into a match, *Esc* opens the warp
+  menu (change map, mode, AI and rules, hand Houses to players or the AI,
+  switch to another Warpzone game without losing the match).
+- **Ranked 1v1** on the Warpzone ladder, and achievements.
+- **Archon mode**: several players share one House, one army and one purse.
+- **Splitscreen**: up to 12 players on one screen, a controller each.
+- **Computer opponents** that play fair (they see only what their House sees):
+  Vanguard and Marshal, plus the CnCNet client's AIs and game options.
+- **Android touch controls**: a touch HUD with team buttons, pinch-zoom and
+  two-finger panning, stylus support.
+- Extra rules in Skirmish Game Options (crates, superweapons, attack-move on
+  buildings, Fire Only in Sight, Promotion Upgrades), autosave, and more; the
+  player-facing [changelog](packaging/warpzone/CHANGELOG.md) lists every
+  release.
 
-## Status
+Without Warpzone the game runs as upstream VERA20k does: libwarpzone is
+loaded at run time from beside the program, and everything Warpzone-specific
+switches off when it is missing.
 
-- **Skirmish and multiplayer:** Offline Skirmish (up to 120 players), LAN and online matches (up to 30 players), with Quick Match, ranked play, spectating, replays and shared armies.
-- **Campaigns:** Playable solo and in co-op, though individual missions still need testing and fixes.
-- **Platforms:** Windows, macOS, Linux and Android, plus an optional desktop launcher and a [browser preview](docs/en/wasm.md).
-- **Beyond the original:** VERA AI, improved pathfinding, formation orders, [breakable ice sheets](docs/en/ts-ice.md), expanded random maps, an experimental Red Alert 2 mode and [Wasm modules](docs/en/wasm-modules/guide.md).
+## Build
+
+The build is upstream's; see the
+[VERA20k README](https://github.com/YuriPlanet/vera20k#readme) for the
+details. In short, with a stable Rust toolchain (and on Linux the ALSA
+development files, e.g. `libasound2-dev`):
+
+```sh
+cargo build --profile fast --features profiler --bin vera20k
+```
+
+For Warpzone, put `libwarpzone` beside the program: it comes from the
+[Warpzone releases](https://github.com/warpzone-gg/warpzone/releases)
+(`libwarpzone.so`, `warpzone.dll`, or a dylib made from the macOS package).
+[`packaging/warpzone/package.sh`](packaging/warpzone/package.sh) packs a build
+the way the releases are packed, and
+[`packaging/warpzone/build-android.sh`](packaging/warpzone/build-android.sh)
+builds the Android app. Releases are made by
+[`.github/workflows/warpzone-release.yml`](.github/workflows/warpzone-release.yml)
+for every tag `v<version>`: it builds all four platforms, creates the GitHub
+release and publishes the same version on warpzone.gg.
+
+Online matches need the same build on every side: Linux, Windows, macOS and
+Android builds of one release play together.
 
 ## Contributing
 
-VERA20K needs all kinds of people to help out, whether you code, test, translate, write docs, make
-maps or help in other ways. Just join the [VERA20K Discord](https://discord.gg/kmjRUn5m5F) and we'll
-help each other out.
+Issues and pull requests are welcome here for anything this fork adds.
+Engine bugs that also happen in upstream VERA20k are best reported
+[upstream](https://github.com/YuriPlanet/vera20k/issues). Fork changes that
+are not Warpzone-specific are offered upstream as separate pull requests.
 
-**Valued PRs** — refactoring, performance, pathfinding, UI/UX, random map generator.
+## License
 
-Contributors can take responsibility for engine areas, with broad freedom to make changes that
-move VERA20K forward.
-
-Maintainers will help with review, integration and merging. You'll keep full credit for your
-contribution. See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution terms.
-
-Admins: [Halvor Nikolai Rusten](https://github.com/hrusten), [Randerion(HaoJun0823)](https://github.com/HaoJun0823), [libi](https://github.com/libi), [Norrapat Nimmanee](https://github.com/icharge)
-
-Maintainers: [风雨声](https://github.com/996666925), [Kironix](https://github.com/EncoreAlpha), [zzzzzzzh321](https://github.com/zzzzzzzh321), [八音盒](https://github.com/1372704087), [hathlife](https://github.com/hathlife), [IronShock](https://github.com/IronShock)
-
-Discussion is on [Discord](https://discord.gg/kmjRUn5m5F) and in the QQ group (1097193563).
-
-## Architecture
-
-The engine has three main parts:
-
-- **Simulation:** Owns gameplay state and logic.
-- **Rendering:** Draws terrain, units and buildings on the GPU using the original game's art.
-- **Application:** Handles input, menus, audio, and platform integration, connecting the systems.
-
-This separation supports deterministic gameplay.
-
-Arrows show data flow:
-
-![Application sends commands to simulation, which returns world state; application sends draw data to rendering.](docs/images/architecture.png)
-
-### Engine and platform shells
-
-This repository is the engine. For each platform it holds only the Rust entry point and the native half of the bridge to the platform, not a platform app. A platform shell builds the app around the engine: the platform project, the platform-language code the engine calls (Kotlin, Swift, ArkTS and so on), icons and other app assets, packaging, signing and the app's releases.
-
-- [vera20k-shell](https://github.com/YuriPlanet/vera20k-shell) holds the official shells: Android now, with iOS, HarmonyOS and Nintendo Switch planned.
-- Other apps that embed the engine, such as the VERA20K launcher's Android app, are shells of their own and build against this repository directly.
-
-The desktop installers for Windows, macOS and Linux (x64 and ARM64) are still built here.
-
-## Build and run
-
-You need:
-
-- **Rust and Git:** [Rust](https://rustup.rs/) 1.97 or later, installed with rustup, and
-  [Git](https://git-scm.com/).
-- **Build tools:** on Windows, the Visual Studio C++ build tools, which the Rust installer offers
-  to install; on macOS, `xcode-select --install`; on Debian and Ubuntu,
-  `sudo apt install build-essential libasound2-dev libxkbcommon-x11-0 pkg-config`.
-
-```sh
-git clone https://github.com/YuriPlanet/vera20k.git
-cd vera20k
-cp VERA.INI.example VERA.INI
-# Set [Paths] GameDir in VERA.INI to your game folder before running.
-cargo run --locked --profile fast --bin vera20k
-```
-
-The game should now start up. Have fun developing and testing!
-
-## How we work
-
-Contributors build and maintain VERA20K with the help of AI coding agents under human direction
-and review. We study how the original game behaves, reimplement compatible mechanics and file
-formats in Rust, and verify compatibility with [comparison tools](tools/native_oracle.md) and
-playtesting. Agents follow [AGENTS.md](AGENTS.md).
-
-## Customization
-
-You can add your own mods, maps, music and more. They go in the VERA20K folder: the install
-folder on Windows, `~/Library/Application Support/VERA20k` on macOS and `~/.local/share/VERA20k`
-on Linux.
-
-VERA20K uses the original Yuri's Revenge rules by default. In **Options**, you can change
-sound, graphics and controls or turn on VERA features. The game saves your preferences in
-`VERA.INI`, with VERA-specific options under `[VERA]`. The same file holds your game
-folder and mod selection under `[Paths]`. See [the example](VERA.INI.example) and
-[profile locations and migration](docs/en/modding.md#the-vera20k-folder).
-
-- **Mods:** in **Options → Mods**, **Add Mod** installs a mod you downloaded and **New Mod** starts your own. Each mod gets its own folder in `Mods`.
-- **Maps:** put `.map`, `.mpr` or `.yrm` files in `Maps` or its subfolders to play them in Skirmish. Maps you download online are saved there too.
-- **Music:** put WAV or AUD files in `musics` and add a `music.ini` there with `enable=yes` under `[Music]`. Your songs then play in matches alongside the game's music; `ExclusiveMode=yes` plays only yours.
-- **HD art:** an [HD art pack](docs/en/hd-art.md) is installed and picked like a mod. Then turn on **HD art** in **Options**.
-- **Languages:** a `vera20k.<language>.ini` file adds a language or changes the game's text. See [translating](src/i18n/README.md).
-
-Lobby settings, mods and maps can change the rules for a match. Mods and maps can enable supported
-[Ares](docs/en/ares.md), [Phobos](docs/en/phobos.md) and [Kratos](docs/en/kratos.md) features through their
-INI files. A mod can also enable Ares by including `ares.mix`. Some Phobos features are not in the
-game yet: they still wait to be ported.
-
-To create a mod, start with the [modding guide](docs/en/modding.md).
-
-## Support
-
-<a href="https://paypal.me/vera20k"><img src="https://img.shields.io/badge/Donate_via_PayPal-FFC439?style=flat&amp;logo=paypal&amp;logoColor=003087" alt="Support VERA20K via PayPal" height="23"></a>
-
-All donations received are distributed
-to contributors according to the [TIBTRE contribution ledger](https://github.com/YuriPlanet/tibtre-ledger).
-
-Payouts to contributors:
-
-<p><img src="https://img.shields.io/badge/PayPal-003087?style=flat&amp;logo=paypal&amp;logoColor=white" alt="PayPal" height="23"> <img src="https://img.shields.io/badge/China_UnionPay-E21836?style=flat&amp;logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii02IC02IDI2OCAxNzIiPjxwYXRoIGQ9Ik01MC4wNDE2MzEsMC4wMDA2Njc1NjMzMDUgTDExMy44MjAyMTEsMC4wMDA2Njc1NjMzMDUgQzEyMi43MjMxMjcsMC4wMDA2Njc1NjMzMDUgMTI4LjI2MDQzOCw3LjI1NzMxMzQ1IDEyNi4xODM1NTgsMTYuMTg5NzY1NyBMOTYuNDkwMDcxNSwxNDMuNjc1NDE2IEM5NC4zOTQ1MzY1LDE1Mi41NzY3NzcgODUuNDgwNzM5LDE1OS44Mzk2NDEgNzYuNTcxNjA1LDE1OS44Mzk2NDEgTDEyLjc5OTI0MzMsMTU5LjgzOTY0MSBDMy45MDg3NjQsMTU5LjgzOTY0MSAtMS42NDA5ODQ0NCwxNTIuNTc2Nzc3IDAuNDM1ODk2MjA4LDE0My42NzU0MTYgTDMwLjE0MTgxODYsMTYuMTg5NzY1NyBDMzIuMjE4Njk5Myw3LjI1NzMxMzQ1IDQxLjEyNzgzMzMsMC4wMDA2Njc1NjMzMDUgNTAuMDQxNjMxLDAuMDAwNjY3NTYzMzA1IiBmaWxsPSIjRTIxODM2IiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iOCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxwYXRoIGQ9Ik0xMDguNTEzMjgzLDAuMDAwNjY3NTYzMzA1IEwxODEuODU3MDE4LDAuMDAwNjY3NTYzMzA1IEMxOTAuNzU4Mzc4LDAuMDAwNjY3NTYzMzA1IDE4Ni43NDQ1MjcsNy4yNTczMTM0NSAxODQuNjUwNTQ2LDE2LjE4OTc2NTcgTDE1NC45NjE3MjQsMTQzLjY3NTQxNiBDMTUyLjg3ODYyNSwxNTIuNTc2Nzc3IDE1My41Mjg0MjcsMTU5LjgzOTY0MSAxNDQuNjA4NDExLDE1OS44Mzk2NDEgTDcxLjI2NDY3NzUsMTU5LjgzOTY0MSBDNjIuMzQ0NjYxNSwxNTkuODM5NjQxIDU2LjgyNDQ0OTUsMTUyLjU3Njc3NyA1OC45MTk5ODUsMTQzLjY3NTQxNiBMODguNjA3MjUyNSwxNi4xODk3NjU3IEM5MC43MTUyMjQsNy4yNTczMTM0NSA5OS42MDU3MDM1LDAuMDAwNjY3NTYzMzA1IDEwOC41MTMyODMsMC4wMDA2Njc1NjMzMDUiIGZpbGw9IiMwMDQ0N0MiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSI4IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8%2BPHBhdGggZD0iTTE3OC45NDc4MywwLjAwMDY2NzU2MzMwNSBMMjQyLjcyNjQwOSwwLjAwMDY2NzU2MzMwNSBDMjUxLjY0MTc2MiwwLjAwMDY2NzU2MzMwNSAyNTcuMTc5MDc0LDcuMjU3MzEzNDUgMjU1LjA4NTA5MywxNi4xODk3NjU3IEwyMjUuMzk2MjcxLDE0My42NzU0MTYgQzIyMy4zMDA3MzYsMTUyLjU3Njc3NyAyMTQuMzgwNzE5LDE1OS44Mzk2NDEgMjA1LjQ2NjkyMiwxNTkuODM5NjQxIEwxNDEuNzE3ODc5LDE1OS44Mzk2NDEgQzEzMi43OTc4NjMsMTU5LjgzOTY0MSAxMjcuMjY1MjE1LDE1Mi41NzY3NzcgMTI5LjM1NDUzMiwxNDMuNjc1NDE2IEwxNTkuMDQ4MDE3LDE2LjE4OTc2NTcgQzE2MS4xMjQ4OTksNy4yNTczMTM0NSAxNzAuMDI3ODE0LDAuMDAwNjY3NTYzMzA1IDE3OC45NDc4MywwLjAwMDY2NzU2MzMwNSIgZmlsbD0iIzAwN0I4NCIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjgiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4%3D" alt="China UnionPay" height="23"> <img src="https://img.shields.io/badge/Alipay-1677FF?style=flat&amp;logo=alipay&amp;logoColor=white" alt="Alipay" height="23"> <img src="https://img.shields.io/badge/Vipps-FF5B24?style=flat&amp;logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjQzLjUgMjEuNSAyNyAyNyI%2BPHBhdGggZD0iTTU3LjMsNDAuNmMzLjcsMCw1LjgtMS44LDcuOC00LjRjMS4xLTEuNCwyLjUtMS43LDMuNS0wLjlzMS4xLDIuMywwLDMuN2MtMi45LDMuOC02LjYsNi4xLTExLjMsNi4xIGMtNS4xLDAtOS42LTIuOC0xMi43LTcuN2MtMC45LTEuMy0wLjctMi43LDAuMy0zLjRzMi41LTAuNCwzLjQsMUM1MC41LDM4LjMsNTMuNSw0MC42LDU3LjMsNDAuNnogTTY0LjIsMjguM2MwLDEuOC0xLjQsMy0zLDMgcy0zLTEuMi0zLTNzMS40LTMsMy0zQzYyLjgsMjUuMyw2NC4yLDI2LjYsNjQuMiwyOC4zeiIgZmlsbD0iI2ZmZiIvPjwvc3ZnPg%3D%3D" alt="Vipps" height="23"> <img src="https://img.shields.io/badge/SEPA-2D4B9A?style=flat&amp;logo=sepa&amp;logoColor=white" alt="SEPA" height="23"> <img src="https://img.shields.io/badge/Bitcoin-F7931A?style=flat&amp;logo=bitcoin&amp;logoColor=white" alt="Bitcoin" height="23"></p>
-
-## Media
-
-<p>
-  <img src="docs/images/cnc-vietnam.webp" width="64" height="64" align="left" alt="Command &amp; Conquer Vietnam (YouTube)">
-  VERA20K is featured on Command &amp; Conquer Vietnam.<br>
-  <a href="https://www.youtube.com/watch?v=njpQRCTZ_MY">1 vs 29 Brutal AI on Arctic Circle 30</a>&nbsp;·
-  <a href="https://www.youtube.com/watch?v=7r_z_7w0InA&amp;t=1440s">Survival Fortress 5.0</a>&nbsp;·
-  <a href="https://www.youtube.com/watch?v=wHDX_ixacF0&amp;t=329s">FlyingZ Elite Survival Map</a><br clear="all">
-</p>
-
-<p>
-  <img src="docs/images/haojun0823.webp" width="64" height="64" align="left" alt="HaoJun0823">
-  VERA20K is featured on HaoJun0823.<br>
-  <a href="https://www.youtube.com/watch?v=ucz-EiMeW88">Red Alert 2 in VERA20K 0.41</a>&nbsp;·
-  <a href="https://www.youtube.com/watch?v=VSY0hmheC1Y">Download and installation guide &amp; FAQ</a><br clear="all">
-</p>
-
-## Map editors
-
-<p>
-  <a href="https://github.com/996666925/ra2-map-editor"><img src="https://ra2.diy/favicon.svg" width="64" height="64" align="left" alt="YR Map Editor"></a>
-  <a href="https://github.com/996666925/ra2-map-editor">YR Map Editor</a><br>
-  Create Yuri’s Revenge maps and playtest them in VERA20K.<br clear="all">
-</p>
-
-<p>
-  <a href="https://play.thaira2.com/fa2/"><img src="https://play.thaira2.com/fa2/assets/fa2/logo.png" width="64" height="64" align="left" alt="RA2:YR web map editor"></a>
-  <a href="https://play.thaira2.com/fa2/">RA2:YR web map editor</a> by THAI RA2 LOVERS<br>
-  Make Yuri’s Revenge maps in your browser with your own game files.<br clear="all">
-</p>
-
-<p>
-  <a href="https://github.com/handama/FA2sp/releases"><img src="https://avatars.githubusercontent.com/u/55939089?s=128" width="64" height="64" align="left" alt="handama"></a>
-  <a href="https://github.com/handama/FA2sp/releases">FA2sp HDM Edition</a> by handama<br>
-  Make Yuri’s Revenge maps on Windows, with many extra tools and fixes.<br clear="all">
-</p>
-
-## Credits and legal
-
-Thanks to OpenRA, XCC Mixer, the ModEnc wiki, Project Perfect Mod, EA's GPL source release of
-Command & Conquer and Red Alert, World-Altering Editor, Final Alert, YRpp, Ares, Phobos and
-many others.
-
-Copyright © 2026 Halvor Nikolai Rusten and VERA20K contributors.
-VERA20K is an independent Rust reimplementation built for compatibility with retail Red Alert 2:
-Yuri's Revenge game files. It does not distribute `gamemd.exe` or other retail Yuri's Revenge
-files. VERA20K's source code is licensed under the [GPLv3](LICENSE-GPL) with
-[additional terms](LEGAL.md#additional-terms) where applicable (see [LEGAL.md](LEGAL.md)). The
-project also includes third-party open-source components under their respective licenses, including
-those credited below. VERA20K's standalone branding artwork is All Rights Reserved (not licensed
-under the GPLv3), and the GPLv3 grants no trademark or branding rights (see
-[LEGAL.md](LEGAL.md#vera20k-branding)).
-
-Players supply their own Yuri's Revenge game files. Command & Conquer, Red Alert and Yuri's Revenge
-are trademarks of Electronic Arts Inc. The retail game files remain the property of Electronic Arts,
-and the screenshots and the app icon (Red Alert 2's red star) show game art owned by Electronic
-Arts. VERA20K is not affiliated with or endorsed by Electronic Arts.
-
-This product includes software developed by the [Ares Contributors](LICENSES/Ares.txt).
-
-This product includes software developed by the [Phobos Developers](docs/en/phobos.md#original-project-and-authors).
-
-This product includes software developed by the [Kratos Authors](docs/en/kratos.md#original-project-and-authors).
-
-**Read the [legal notice](LEGAL.md) before you share, sell or fork VERA20K.**
-
-## Documentation
-
-- [Documentation Atlas](https://yuriplanet.github.io/vera20k/atlas/): browse all documentation in the browser by topic — gameplay, extensions, build, rules, interface and multiplayer.
-- [Repository Statistics](https://yuriplanet.github.io/vera20k/stats/): lines of Rust over 150 days, test counts, unsafe footprint and subsystem refactoring targets.
-- [WebAssembly preview](docs/en/wasm.md): an opt-in browser build with single-player and optional online play (can join desktop rooms on the same build).
-- [Modding guide](docs/en/modding.md): what mods can and can't do, and how VERA20K differs from the original game.
-- [INI profiles](docs/en/ini-roots.md): choosing rules, art and AI files.
-- [Ares](docs/en/ares.md), [Phobos](docs/en/phobos.md), [Kratos](docs/en/kratos.md)
-  and [NPatch](docs/en/npatch.md): extension support and limitations.
-- [Engine overview](docs/en/index.md): code layout and how the engine fits together.
-- [Developer tools](tools/README.md): builds, tests and asset inspection.
-- [Map testing](tools/map_observation.md): scripted scenarios, screenshots and match observations.
-- [Native comparisons](tools/native_oracle.md): comparing behavior with the original game.
-
-<a href="https://yuriplanet.github.io/vera20k/stats/"><img src="https://yuriplanet.github.io/vera20k/stats/repo-stats.svg" alt="VERA20K repository statistics: lines of Rust over 150 days, automated tests, workspace crates, safe Rust and technical debt counters" width="100%"></a>
+VERA20k is free software under the [GNU General Public License v3](LICENSE-GPL)
+(see [LICENSES](LICENSES) and [LEGAL.md](LEGAL.md) for the details and for
+VERA20k's branding). This fork's changes are under the same license.
+libwarpzone, which releases ship beside the game, is MIT OR Apache-2.0.

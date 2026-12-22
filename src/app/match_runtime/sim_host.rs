@@ -677,6 +677,12 @@ impl SimHost {
     }
 
     /// The multiplayer checksum ring the tick records and compares.
+    /// *(Warpzone fork)* Queue_AI_Multiplayer 0x647849: a lockstep
+    /// restart at a nonzero frame clears the checksum history.
+    pub fn reset_frame_checksum_history(&mut self, frame: u32) {
+        self.frame_checksums.reset_frame_checksum_history(frame);
+    }
+
     pub fn checksum_history(&self) -> &MultiplayerChecksumHistory {
         self.frame_checksums.checksum_history()
     }

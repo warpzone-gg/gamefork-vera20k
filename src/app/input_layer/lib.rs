@@ -60,6 +60,7 @@ use vera20k_app_leaf::touch_hud;
 pub mod app {
     // Leaf and match modules re-exported at their exact `crate::app::...` paths.
     pub use vera20k_app_leaf::app::{
+        warpzone_hooks,
         PlatformState, audio_runtime, cheat_panel, config, diagnostics, frontend, persistence,
         presentation, process_assets, renderer_state, shell_rules, state, strings, types, ui_sound,
     };
@@ -99,6 +100,7 @@ pub mod app {
         pub mod beacon;
         pub mod build_repeat;
         pub mod camera;
+        pub mod cameo_menu_kinds;
         pub mod campaign_input;
         pub mod chat;
         pub mod commands;

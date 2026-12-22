@@ -30,12 +30,12 @@ const THUMB: usize = COMMAND_NAMES.len();
 /// (0x006A507C) and Init's hide-then-show (0x006A5560) pass 0, so in a
 /// scenario the sidebar stays shown and its hidden branch has no effect.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct CommandBarPlaces {
-    pub(crate) rects: [Option<Rect>; BAR_BUTTONS],
+pub struct CommandBarPlaces {
+    pub rects: [Option<Rect>; BAR_BUTTONS],
     pub(crate) thumb_id: u16,
 }
 
-pub(crate) fn places(
+pub fn places(
     platform: &PlatformState,
     renderer: &RendererState,
     screen: &GameScreen,
@@ -97,7 +97,7 @@ fn places_for(
 }
 
 /// The command bar's buttons under `bar`, each also the picture it draws:
-/// command `i` is `0xD6 + i` (VERA's own 0xE1..0xE3), Team01..03 take both
+/// command `i` is `0xD6 + i` (VERA's own 0xE1..0xE4), Team01..03 take both
 /// buttons (0x55), the rest the left (5); the thumb is last.
 pub(super) fn build(gui: &mut Gui, bar: NodeId) -> Result<[NodeId; BAR_BUTTONS], Refused> {
     let mut nodes = [bar; BAR_BUTTONS];
@@ -136,6 +136,7 @@ const COMMAND_TIPS: [(usize, &str); COMMAND_NAMES.len()] = [
     (11, "VERA:TipZoomReset"),
     (12, "VERA:TipAttackMoveToggle"),
     (13, "VERA:TipDeselect"),
+    (14, "VERA:TipAttackMoveBuildings"),
 ];
 
 /// The command bar's registered tooltips `(id, button rect, CSF label)`, in
@@ -246,6 +247,7 @@ pub(super) fn publish(presentation: &mut MatchPresentationState, pressed: [bool;
     // the input's mode, written every frame like PlanningMode.
     out.command_pressed[11] = pressed[11];
     out.command_pressed[13] = pressed[13];
+    // (14, the attack-move buildings mode, is the House's, like 12.)
     out.command_thumb_pressed = pressed[THUMB];
 }
 

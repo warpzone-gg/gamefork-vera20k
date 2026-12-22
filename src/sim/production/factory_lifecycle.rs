@@ -175,7 +175,7 @@ impl HouseFactoryAbandonment {
 ///
 /// For tests: the PRODUCE executor resolves the selection
 /// ([`production_selection`]) and enqueues it ([`enqueue_selected`]) itself.
-#[cfg(any(test, feature = "test-support"))]
+/// *(Warpzone fork)* also the map carry's (`sim::map_carry`).
 pub fn enqueue_by_type<'k>(
     sim: &mut Simulation,
     rules: &RuleSet,

@@ -28,6 +28,14 @@ pub const WAITING: &str = "@Waiting@";
 pub const EASY_AI: &str = "@EasyAI@";
 pub const MEDIUM_AI: &str = "@MediumAI@";
 pub const HARD_AI: &str = "@HardAI@";
+/// *(VERA, Warpzone fork)* A row the Vanguard bot plays.
+pub const VANGUARD_AI: &str = "@VanguardAI@";
+/// *(VERA)* The CnCNet client's custom AIs at Hard.
+pub const CNC_BRUTAL_AI: &str = "@CncBrutalAI@";
+pub const CNC_EXTREME_AI: &str = "@CncExtremeAI@";
+pub const CNC_NIGHTMARE_AI: &str = "@CncNightmareAI@";
+/// *(VERA)* A row the Marshal bot plays.
+pub const MARSHAL_AI: &str = "@MarshalAI@";
 pub const VERA_AI: &str = "@VeraAI@";
 pub const OPEN_OBSERVER: &str = "@OpenObserver@";
 

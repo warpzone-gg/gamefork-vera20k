@@ -193,6 +193,51 @@ impl Simulation {
     }
 }
 
+impl Simulation {
+    /// *(Warpzone fork)* [`can_place_building_at`] on this world's
+    /// own state, for the bots and the map carry: `house` places, and the
+    /// Unit `lifted` (an MCV about to deploy) is lifted for the test.
+    pub(crate) fn can_place_building_on_map(
+        &self,
+        rules: &RuleSet,
+        registry: Option<&OverlayTypeRegistry>,
+        ty: &ObjectType,
+        origin: (i16, i16),
+        house: Option<InternedId>,
+        lifted: Option<u64>,
+    ) -> bool {
+        let lifted = lifted.map(|id| {
+            LiftedUnit::read(
+                &self.substrate,
+                self.path_grid(),
+                self.resolved_terrain(),
+                id,
+            )
+        });
+        can_place_building_at(
+            self.playfield_bounds(),
+            self.object_placement_scope_depth(),
+            &self.substrate.occupancy,
+            &self.substrate.raw_cell_occupation,
+            &self.substrate.entities,
+            &self.interner,
+            &self.terrain_objects,
+            &self.session,
+            &self.debug_tools,
+            &self.houses,
+            self.resolved_terrain(),
+            self.overlay_grid(),
+            rules,
+            registry,
+            ty,
+            origin,
+            house,
+            None,
+            lifted.as_ref(),
+        )
+    }
+}
+
 /// `BuildingTypeClass::CanPlaceAt @ 0x00464AC0`: a `PlaceAnywhere=` type
 /// stands anywhere (`0x00464AC0..0x00464ACC`); otherwise
 /// `TechnoTypeClass::CanPlaceAt @ 0x00716150` walks the foundation list from

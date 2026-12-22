@@ -358,6 +358,7 @@ fn original_dead_missing_cell_candidate_runs_fire_probe_before_health_rejection(
         scanner_armed: is_armed(firer, obj, &world.substrate.entities, &rules, interner),
         scanner_supress: false,
         no_harvester_auto_attack: false,
+        sight_gate: None,
         los: Default::default(),
         rules: &rules,
         interner,

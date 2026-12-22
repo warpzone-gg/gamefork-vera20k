@@ -212,9 +212,11 @@ impl CommandExchange {
 
     ///647B1E clears just each peer's frame after the initial response barrier.
     /// Advertised/decoded counts received during that wait remain intact.
-    pub fn finish_initial_barrier(&mut self) {
+    /// *(Warpzone fork)* `start_frame`: 0, or a restored match's
+    /// first frame.
+    pub fn finish_initial_barrier(&mut self, start_frame: i32) {
         for peer in &mut self.peers {
-            peer.frame = 0;
+            peer.frame = start_frame;
         }
     }
 

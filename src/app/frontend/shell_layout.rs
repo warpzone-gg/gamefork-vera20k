@@ -585,7 +585,9 @@ pub fn launcher_options_layout(
         crate::app::renderer_state::match_zoom_geometry(platform, &renderer.gpu, options_profile);
     layout
         .with_battle_frame((battle.src_width, battle.src_height))
-        .with_screen_density(platform.window.scale_factor())
+        .with_screen_density(
+            platform.window.scale_factor() * crate::util::display_insets::render_scale(),
+        )
 }
 
 /// The width a page's art set is keyed on. A fitted page maps from the

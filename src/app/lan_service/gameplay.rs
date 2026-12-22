@@ -233,11 +233,17 @@ pub fn install_gameplay(
             .expect("installed timing")
             .frames_per_second(),
         rate,
-        sim.state_hash(),
+        // VERA Warpzone: a resumed match's world is the shared save's.
+        if crate::app::warpzone_hooks::resuming_from_save() {
+            0
+        } else {
+            sim.state_hash()
+        },
         file_inputs,
         &multiplayer.version,
         &multiplayer.rules_digest,
     )?;
+    log::info!("Startup agreement: {agreement:?}");
     // The lobby keeps a report of at most 64 start parts (`start_hash` in
     // docs/en/lobby-protocol.md) and drops a longer one whole.
     const _: () = {

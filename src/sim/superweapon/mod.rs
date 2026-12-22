@@ -1379,6 +1379,24 @@ impl SuperWeaponInstance {
         true
     }
 
+    /// *(VERA, Warpzone map carry)* A granted Super takes the charge it had
+    /// on the old map: its timer restarts at `current_frame` with the
+    /// `remaining` frames left (held, it stays stopped with them), and a
+    /// charged one is ready again. No gamemd body; RNG/detach: none.
+    pub(crate) fn carry_charge(&mut self, remaining: i32, ready: bool, current_frame: u32) {
+        if !self.is_active {
+            return;
+        }
+        let mut timer = CdTimer::started(current_frame as i32, remaining.max(0));
+        if self.is_suspended {
+            timer.pause(current_frame as i32);
+        }
+        self.store_charge_timer(timer);
+        if ready {
+            self.mark_ready(current_frame);
+        }
+    }
+
     /// `SuperClass::Deactivate @ 0x006CB7B0` when no building provides the
     /// Super any more, or the Super Weapons option withholds it: the grant
     /// (`+0x6D`) and the charge (`+0x6F`) end, which takes the Super off the

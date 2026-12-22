@@ -113,6 +113,18 @@ impl<'a> SoundSpatialContext<'a> {
         sim: Option<crate::sim::world::ClientWorld<'a>>,
         local_owner: Option<&str>,
     ) -> Self {
+        // *(Warpzone fork)* a spectator hears what the shown House
+        // has explored, or everything on the whole map (Jan, 2026-11-11: the
+        // handed-away House's shroud let other factions' sounds through). The
+        // ground bits only: no sight plane is read.
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        let spectating = crate::app::warpzone_hooks::spectating_view();
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let spectating: Option<Option<String>> = None;
+        let local_owner = match &spectating {
+            Some(view) => view.as_deref(),
+            None => local_owner,
+        };
         Self {
             registry,
             listener,

@@ -62,6 +62,7 @@ and executes the saved command before it accepts the fixture.
 | `main-2fa56e65b.sav` | `2fa56e65b` (Phobos Mission.Move team scripts, PR #5813) | `skirmish` |
 | `main-ccccbcf1d.sav` | `ccccbcf1d3` (Upgrade Crate Limit, PR #5876) | `skirmish` |
 | `main-26715e34e.sav` | `26715e34ea` (Extra Upgrade Crates, PR #5884) | `skirmish` |
+| `main-02a98fc80.sav` | `02a98fc80d` (Promotion Upgrades) | `skirmish` |
 | `main-5c39b4800.sav` | `5c39b4800` (Phobos AttachEffect runtime switch) | `skirmish` |
 | `bot-seats-05756bb86.sav` | `05756bb86` (Wasm bot seats, RFC 0001 6j) | `skirmish` |
 | `phobos-shields-c6e403ccd.sav` | `c6e403ccd` (Phobos shields, PR #5984) | `skirmish` |
@@ -116,6 +117,10 @@ and executes the saved command before it accepts the fixture.
 | `phobos-anim-weapon-attach-and-crater-detached.sav` | `phobos-anim-weapon-attach` (converted) | `skirmish` |
 | `phobos-shield-transfer-state.sav` | `phobos-anim-weapon-attach-and-crater-detached` (converted) | `skirmish` |
 | `kratos-aircraft-pitch.sav` | `phobos-shield-transfer-state` (converted) | `skirmish` |
+| `warpzone-e206f0049.sav` | `e206f0049` (*Warpzone fork*: upstream's astar-corridor writer with the fork's Promotion Upgrades, warp rules, house control and bots) | `skirmish` |
+| `warpzone-6a3b3ab91.sav` | `6a3b3ab91` (*Warpzone fork*: upstream's terrain-animation writer with the fork's fields) | `skirmish` |
+| `warpzone-wz57.sav` | `warpzone-6a3b3ab91` (converted; *Warpzone fork*: upstream's jumpjet-overrides writer with the fork's fields and the attack-move buildings mode) | `skirmish` |
+| `warpzone-wz58.sav` | current writer (converted from `warpzone-wz57`; *Warpzone fork*: upstream's combined Phobos anim writer with the fork's fields) | `skirmish` |
 
 A file named for a layout id, such as `9ABC1234.sav`, is the frozen save of
 that layout: the frozen save of the newest layout in the save history,
@@ -515,6 +520,10 @@ converted through the Kratos aircraft-attitude writer's migration, layout
 record storing a voxel Fly aircraft's pitch, target, location and type id.
 Every earlier world converts with the option absent; the record is also hashed
 into world state when active. It was the last frozen save converted by hand.
+
+*(Warpzone fork)* `warpzone-wz58` is that writer with the fork's
+fields, converted from `warpzone-wz57`: the fork's current writer's frozen
+player save.
 
 The `a17a144ca` fixture represents a unit after Chronosphere arrival with a live
 erase head and a clear warp-out flag. The shooter still holds its Attack order.

@@ -68,11 +68,19 @@ pub const UPGRADE_CRATE_LIMIT_OFF: &str = "VERA:UpgradeCrateLimitOff";
 /// VERA's Extra Upgrade Crates (`GameOptions::extra_upgrade_crates`).
 pub const EXTRA_UPGRADE_CRATES_LABEL: &str = "VERA:ExtraUpgradeCrates";
 pub const EXTRA_UPGRADE_CRATES_HELP: &str = "VERA:ExtraUpgradeCratesHelp";
+/// VERA's Promotion Upgrades (`GameOptions::promotion_upgrades`).
+pub const PROMOTION_UPGRADES_LABEL: &str = "VERA:PromotionUpgrades";
+pub const PROMOTION_UPGRADES_HELP: &str = "VERA:PromotionUpgradesHelp";
+/// The slider's plaque at its left end.
+pub const PROMOTION_UPGRADES_OFF: &str = "VERA:PromotionUpgradesOff";
 /// Extra pinnable gameplay switches from the Play Profile catalog.
 pub const BUILDING_PRODUCTION_QUEUE_LABEL: &str = "VERA:BuildingProductionQueue";
 pub const BUILDING_PRODUCTION_QUEUE_HELP: &str = "VERA:BuildingProductionQueueHelp";
 pub const AUTO_REPAIR_LABEL: &str = "VERA:AutoRepair";
 pub const AUTO_REPAIR_HELP: &str = "VERA:AutoRepairHelp";
+/// *(Warpzone fork)* Fire Only in Sight (`WarpRules::fire_in_sight`).
+pub const FIRE_IN_SIGHT_LABEL: &str = "VERA:FireInSight";
+pub const FIRE_IN_SIGHT_HELP: &str = "VERA:FireInSightHelp";
 pub const PAGE_NAV_HELP: &str = "VERA:ProfilesPageHelp";
 /// Static text showing `"Page X/Y"` when pinned controls span multiple pages.
 pub const PAGE_INDICATOR_ID: i32 = 25;
@@ -177,6 +185,43 @@ pub fn upgrade_crate_limit_text(limit: u16) -> String {
     }
 }
 
+/// The Promotion Upgrades slider: its left end is off, then one step per
+/// factor of [`PROMOTION_UPGRADE_FACTORS`](crate::sim::game_options::PROMOTION_UPGRADE_FACTORS).
+pub const PROMOTION_UPGRADES_RANGE: TrackbarRange = TrackbarRange::new(
+    0,
+    crate::sim::game_options::PROMOTION_UPGRADE_FACTORS.len() as i32 - 1,
+    1,
+);
+
+/// The slider position of a stored factor: the choice at or below it.
+pub fn promotion_upgrades_position(factor: u16) -> i32 {
+    let factor = crate::sim::game_options::admitted_promotion_upgrades(factor.into());
+    crate::sim::game_options::PROMOTION_UPGRADE_FACTORS
+        .iter()
+        .position(|each| *each == factor)
+        .unwrap_or(0) as i32
+}
+
+/// The factor a slider position stores.
+pub fn promotion_upgrades_at(position: i32) -> u16 {
+    let position = PROMOTION_UPGRADES_RANGE
+        .stepped(position)
+        .clamp(PROMOTION_UPGRADES_RANGE.min, PROMOTION_UPGRADES_RANGE.max);
+    crate::sim::game_options::PROMOTION_UPGRADE_FACTORS[position as usize]
+}
+
+/// What the slider's plaque reads for a stored factor: "Off", else the
+/// factor, such as "1.25x".
+pub fn promotion_upgrades_text(factor: u16) -> String {
+    match crate::sim::game_options::admitted_promotion_upgrades(factor.into()) {
+        0 => crate::i18n::tr(PROMOTION_UPGRADES_OFF),
+        factor => {
+            let text = format!("{}.{:02}", factor / 100, factor % 100);
+            format!("{}x", text.trim_end_matches('0').trim_end_matches('.'))
+        }
+    }
+}
+
 /// The rules the box shows: VERA's own, as the profile stores them, and the
 /// page's session options.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -192,6 +237,9 @@ pub struct MatchRules {
     pub skirmish_cheats: bool,
     pub building_production_queue: bool,
     pub auto_repair: bool,
+    /// *(Warpzone fork)* Fire Only in Sight, which the app keeps
+    /// in the setup's warp rules (`warpzone::skirmish_options`).
+    pub fire_in_sight: bool,
     /// `SkirmishShellState::session`.
     pub session: SessionOptions,
     /// The page's Short Game, which unticking Bases unticks.
@@ -218,6 +266,7 @@ impl MatchRules {
                 Some(&mut self.building_production_queue)
             }
             GameOptionsControl::AutoRepair => Some(&mut self.auto_repair),
+            GameOptionsControl::FireInSight => Some(&mut self.fire_in_sight),
             GameOptionsControl::SuperweaponsReset
             | GameOptionsControl::PrevPage
             | GameOptionsControl::NextPage
@@ -243,14 +292,16 @@ pub enum GameOptionsSlider {
     TechLevel,
     UpgradeCrateLimit,
     ProductionQueueLimit,
+    PromotionUpgrades,
 }
 
 impl GameOptionsSlider {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::SuperweaponLimit,
         Self::TechLevel,
         Self::UpgradeCrateLimit,
         Self::ProductionQueueLimit,
+        Self::PromotionUpgrades,
     ];
 
     pub fn range(self) -> TrackbarRange {
@@ -261,6 +312,7 @@ impl GameOptionsSlider {
             Self::ProductionQueueLimit => {
                 TrackbarRange::new(0, PRODUCTION_QUEUE_LIMITS.len() as i32 - 1, 1)
             }
+            Self::PromotionUpgrades => PROMOTION_UPGRADES_RANGE,
         }
     }
 }
@@ -284,6 +336,8 @@ pub enum GameOptionsControl {
     Pathfinding,
     BuildingProductionQueue,
     AutoRepair,
+    /// *(Warpzone fork)* Fire Only in Sight.
+    FireInSight,
     /// Pager buttons shown when more than one page of controls is pinned.
     PrevPage,
     NextPage,
@@ -292,11 +346,12 @@ pub enum GameOptionsControl {
 }
 
 /// Every control in paint order.
-const CONTROLS: [GameOptionsControl; 21] = [
+const CONTROLS: [GameOptionsControl; 23] = [
     GameOptionsControl::Slider(GameOptionsSlider::SuperweaponLimit),
     GameOptionsControl::Slider(GameOptionsSlider::TechLevel),
     GameOptionsControl::Slider(GameOptionsSlider::UpgradeCrateLimit),
     GameOptionsControl::Slider(GameOptionsSlider::ProductionQueueLimit),
+    GameOptionsControl::Slider(GameOptionsSlider::PromotionUpgrades),
     GameOptionsControl::Bases,
     GameOptionsControl::FogOfWar,
     GameOptionsControl::MultiEngineer,
@@ -310,6 +365,7 @@ const CONTROLS: [GameOptionsControl; 21] = [
     GameOptionsControl::UnitRebalance,
     GameOptionsControl::BuildingProductionQueue,
     GameOptionsControl::AutoRepair,
+    GameOptionsControl::FireInSight,
     GameOptionsControl::PrevPage,
     GameOptionsControl::NextPage,
     GameOptionsControl::SuperweaponsReset,
@@ -323,6 +379,7 @@ const fn slider_label_id(slider: GameOptionsSlider) -> i32 {
         GameOptionsSlider::TechLevel => 11,
         GameOptionsSlider::UpgradeCrateLimit => 13,
         GameOptionsSlider::ProductionQueueLimit => 27,
+        GameOptionsSlider::PromotionUpgrades => 34,
     }
 }
 
@@ -340,6 +397,9 @@ impl GameOptionsControl {
             SkirmishControlKey::ProductionQueueLimit => {
                 Self::Slider(GameOptionsSlider::ProductionQueueLimit)
             }
+            SkirmishControlKey::PromotionUpgrades => {
+                Self::Slider(GameOptionsSlider::PromotionUpgrades)
+            }
             SkirmishControlKey::Bases => Self::Bases,
             SkirmishControlKey::FogOfWar => Self::FogOfWar,
             SkirmishControlKey::MultiEngineer => Self::MultiEngineer,
@@ -353,6 +413,7 @@ impl GameOptionsControl {
             SkirmishControlKey::Pathfinding => Self::Pathfinding,
             SkirmishControlKey::BuildingProductionQueue => Self::BuildingProductionQueue,
             SkirmishControlKey::AutoRepair => Self::AutoRepair,
+            SkirmishControlKey::FireInSight => Self::FireInSight,
         }
     }
 
@@ -373,9 +434,11 @@ impl GameOptionsControl {
             Self::Slider(GameOptionsSlider::ProductionQueueLimit) => 28,
             Self::ExtraUpgradeCrates => 15,
             Self::FixOriginalBugs => 16,
+            Self::Slider(GameOptionsSlider::PromotionUpgrades) => 33,
             Self::Pathfinding => 18,
             Self::BuildingProductionQueue => 20,
             Self::AutoRepair => 21,
+            Self::FireInSight => 36,
             Self::UnitRebalance => 22,
             Self::PrevPage => 23,
             Self::NextPage => 24,
@@ -413,7 +476,7 @@ impl GameOptionsControl {
     ];
 
     /// Every checkbox control Skirmish Game Options can display across pages.
-    pub const ALL_CHECKBOXES: [Self; 13] = [
+    pub const ALL_CHECKBOXES: [Self; 14] = [
         Self::Bases,
         Self::FogOfWar,
         Self::MultiEngineer,
@@ -427,6 +490,7 @@ impl GameOptionsControl {
         Self::UnitRebalance,
         Self::BuildingProductionQueue,
         Self::AutoRepair,
+        Self::FireInSight,
     ];
 
     /// The control's caption.
@@ -449,9 +513,11 @@ impl GameOptionsControl {
             Self::SuperweaponsReset => superweapons::RESET_LABEL,
             Self::FixOriginalBugs => FIX_ORIGINAL_BUGS_LABEL,
             Self::UnitRebalance => UNIT_REBALANCE_LABEL,
+            Self::Slider(GameOptionsSlider::PromotionUpgrades) => PROMOTION_UPGRADES_LABEL,
             Self::Pathfinding => PATHFINDING_LABEL,
             Self::BuildingProductionQueue => BUILDING_PRODUCTION_QUEUE_LABEL,
             Self::AutoRepair => AUTO_REPAIR_LABEL,
+            Self::FireInSight => FIRE_IN_SIGHT_LABEL,
             Self::PrevPage => "VERA:Previous",
             Self::NextPage => "VERA:Next",
             Self::Ok => "TXT_OK",
@@ -478,9 +544,11 @@ impl GameOptionsControl {
             Self::SuperweaponsReset => superweapons::HELP,
             Self::FixOriginalBugs => FIX_ORIGINAL_BUGS_HELP,
             Self::UnitRebalance => UNIT_REBALANCE_HELP,
+            Self::Slider(GameOptionsSlider::PromotionUpgrades) => PROMOTION_UPGRADES_HELP,
             Self::Pathfinding => PATHFINDING_HELP,
             Self::BuildingProductionQueue => BUILDING_PRODUCTION_QUEUE_HELP,
             Self::AutoRepair => AUTO_REPAIR_HELP,
+            Self::FireInSight => FIRE_IN_SIGHT_HELP,
             Self::PrevPage | Self::NextPage => PAGE_NAV_HELP,
             Self::Ok => return None,
         })
@@ -537,7 +605,7 @@ impl GameOptionsBox {
     }
 
     fn page_0_checkbox_cap(&self) -> usize {
-        if self.visible_sliders().count() <= 1 {
+        if self.first_page_sliders().count() <= 1 {
             COMPACT_CHECKBOXES_PER_PAGE
         } else {
             CHECKBOXES_PER_PAGE
@@ -548,11 +616,32 @@ impl GameOptionsBox {
     pub fn regular_page_count(&self) -> usize {
         let checkboxes = self.visible_checkboxes().count();
         let first = self.page_0_checkbox_cap();
-        if checkboxes <= first {
+        let pages = if checkboxes <= first {
             1
         } else {
             1 + (checkboxes - first).div_ceil(COMPACT_CHECKBOXES_PER_PAGE)
+        };
+        // *(Warpzone fork)* the second page holds a fifth slider.
+        if self.second_page_slider().is_some() {
+            pages.max(2)
+        } else {
+            pages
         }
+    }
+
+    /// *(Warpzone fork)* With all five sliders shown, the fork's
+    /// Promotion Upgrades sits at the top of the second page, which then
+    /// takes its checkboxes below one slider; the first page stays upstream's.
+    fn second_page_slider(&self) -> Option<GameOptionsSlider> {
+        (self.visible_sliders().count() > 4).then_some(GameOptionsSlider::PromotionUpgrades)
+    }
+
+    /// The sliders on the first page: every visible one but
+    /// [`Self::second_page_slider`].
+    fn first_page_sliders(&self) -> impl Iterator<Item = GameOptionsSlider> + '_ {
+        let second = self.second_page_slider();
+        self.visible_sliders()
+            .filter(move |slider| Some(*slider) != second)
     }
 
     /// Whether the dedicated per-superweapon overrides page is appended as the
@@ -619,10 +708,15 @@ impl GameOptionsBox {
         })
     }
 
-    /// Sliders displayed on the active page (all visible sliders sit on page 0).
+    /// Sliders displayed on the active page (all visible sliders sit on page
+    /// 0, but [`Self::second_page_slider`] on page 1).
     pub fn page_sliders(&self) -> Vec<GameOptionsSlider> {
-        if self.page() == 0 && !self.on_superweapons_page() {
-            self.visible_sliders().collect()
+        if self.on_superweapons_page() {
+            Vec::new()
+        } else if self.page() == 0 {
+            self.first_page_sliders().collect()
+        } else if self.page() == 1 {
+            self.second_page_slider().into_iter().collect()
         } else {
             Vec::new()
         }
@@ -661,6 +755,9 @@ impl GameOptionsBox {
                 .iter()
                 .position(|&total| total == self.rules.production_queue_limit)
                 .unwrap_or_default() as i32,
+            GameOptionsSlider::PromotionUpgrades => {
+                promotion_upgrades_position(self.rules.session.promotion_upgrades)
+            }
         }
     }
 
@@ -678,6 +775,9 @@ impl GameOptionsBox {
                 0 => crate::i18n::tr(SUPERWEAPON_LIMIT_OFF),
                 total => total.to_string(),
             },
+            GameOptionsSlider::PromotionUpgrades => {
+                promotion_upgrades_text(self.rules.session.promotion_upgrades)
+            }
         }
     }
 
@@ -705,6 +805,10 @@ impl GameOptionsBox {
                     return false;
                 };
                 std::mem::replace(&mut self.rules.production_queue_limit, total) != total
+            }
+            GameOptionsSlider::PromotionUpgrades => {
+                let factor = promotion_upgrades_at(value);
+                std::mem::replace(&mut self.rules.session.promotion_upgrades, factor) != factor
             }
         }
     }
@@ -1356,6 +1460,8 @@ impl GameOptionsLayout {
             GameOptionsSlider::TechLevel => self.tech_level,
             GameOptionsSlider::UpgradeCrateLimit => self.upgrade_crate_limit,
             GameOptionsSlider::ProductionQueueLimit => self.production_queue_limit,
+            // *(Warpzone fork)* the second page's top slot.
+            GameOptionsSlider::PromotionUpgrades => self.superweapon_limit,
         }
     }
 
@@ -1366,6 +1472,7 @@ impl GameOptionsLayout {
             GameOptionsSlider::TechLevel => self.tech_level_label,
             GameOptionsSlider::UpgradeCrateLimit => self.upgrade_crate_limit_label,
             GameOptionsSlider::ProductionQueueLimit => self.production_queue_limit_label,
+            GameOptionsSlider::PromotionUpgrades => self.superweapon_limit_label,
         }
     }
 }
@@ -1634,6 +1741,34 @@ mod tests {
         assert!(!just_queue.set_slider_value(slider, -1));
         assert!(!just_queue.set_slider_value(slider, i32::MAX));
         assert_eq!(just_queue.rules.production_queue_limit, 1000);
+    }
+
+    /// *(Warpzone fork)* With every slider shown, Promotion
+    /// Upgrades tops the second page and the first page stays upstream's.
+    #[test]
+    fn promotion_upgrades_tops_the_second_page_when_every_slider_shows() {
+        let layout = layout();
+        let slider = GameOptionsSlider::PromotionUpgrades;
+        let mut all = GameOptionsBox::with_visible(MatchRules::default(), SkirmishControlKey::ALL.to_vec());
+        let first = layout.placement_for(&all);
+        assert_eq!(first.slider_rect(slider), None);
+        assert!(first.checkbox_rect(GameOptionsControl::Pathfinding).is_some());
+        all.next_page();
+        assert_eq!(all.page(), 1);
+        let second = layout.placement_for(&all);
+        assert_eq!(second.slider_rect(slider), Some(layout.superweapon_limit));
+        assert!(second.checkboxes().all(|(_, rect)| rect.y > layout.superweapon_limit.y));
+        assert!(all.set_slider_value(slider, 3));
+        assert_eq!(all.rules.session.promotion_upgrades, 150);
+        assert_eq!(all.slider_text(slider), "1.5x");
+        let just_promotion = GameOptionsBox::with_visible(
+            MatchRules::default(),
+            vec![SkirmishControlKey::PromotionUpgrades],
+        );
+        assert_eq!(
+            layout.placement_for(&just_promotion).slider_rect(slider),
+            Some(layout.superweapon_limit)
+        );
     }
 
     #[test]

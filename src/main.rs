@@ -41,6 +41,11 @@ fn run() -> Result<i32> {
     // anything else runs, so no process this game starts inherits it.
     // SAFETY: nothing has started a thread yet; the worker pool starts below.
     unsafe { vera20k::util::launch_ticket::take_from_env() };
+    // *(Warpzone fork)* the one window of a splitscreen match.
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
+    if let Some(code) = vera20k::app::warpzone::split_host::run_if_host() {
+        std::process::exit(code);
+    }
     // Training starts its own simulation pool. The final installer build
     // has neither this switch nor the benchmark code.
     #[cfg(vera20k_pgo_train)]

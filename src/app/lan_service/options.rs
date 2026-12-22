@@ -149,12 +149,25 @@ struct StockRoomSettings {
     upgrade_crate_limit: u16,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     extra_upgrade_crates: bool,
+    #[serde(default, skip_serializing_if = "crate::skirmish_launch::is_zero_u16")]
+    promotion_upgrades: u16,
     ally_change_allowed: bool,
     #[serde(
         default,
         skip_serializing_if = "crate::sim::game_options::RoomBans::is_empty"
     )]
     bans: crate::sim::game_options::RoomBans,
+    // *(Warpzone fork)* map code, departed-House control and the
+    // setup's extra rules.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    map_code: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    departed: Option<(u8, u8)>,
+    #[serde(
+        default,
+        skip_serializing_if = "crate::skirmish_launch::is_default_warp_rules"
+    )]
+    warp_rules: crate::sim::game_options::WarpRules,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     teams: Option<u8>,
     #[serde(default, skip_serializing)]
@@ -609,6 +622,11 @@ pub fn projected_roster(session: &MatchSession) -> Result<[String; NETWORK_PLAYE
                 AiDifficulty::Easy => setup::EASY_AI,
                 AiDifficulty::Normal => setup::MEDIUM_AI,
                 AiDifficulty::Hard => setup::HARD_AI,
+                AiDifficulty::Vanguard => setup::VANGUARD_AI,
+                AiDifficulty::CncBrutal => setup::CNC_BRUTAL_AI,
+                AiDifficulty::CncExtreme => setup::CNC_EXTREME_AI,
+                AiDifficulty::CncNightmare => setup::CNC_NIGHTMARE_AI,
+                AiDifficulty::Marshal => setup::MARSHAL_AI,
                 AiDifficulty::Vera => setup::VERA_AI,
             }
             .to_owned()
@@ -647,6 +665,11 @@ pub fn parsed_roster(
             setup::EASY_AI => NetworkRosterEntry::Ai(AiDifficulty::Easy),
             setup::MEDIUM_AI => NetworkRosterEntry::Ai(AiDifficulty::Normal),
             setup::HARD_AI => NetworkRosterEntry::Ai(AiDifficulty::Hard),
+            setup::VANGUARD_AI => NetworkRosterEntry::Ai(AiDifficulty::Vanguard),
+            setup::CNC_BRUTAL_AI => NetworkRosterEntry::Ai(AiDifficulty::CncBrutal),
+            setup::CNC_EXTREME_AI => NetworkRosterEntry::Ai(AiDifficulty::CncExtreme),
+            setup::CNC_NIGHTMARE_AI => NetworkRosterEntry::Ai(AiDifficulty::CncNightmare),
+            setup::MARSHAL_AI => NetworkRosterEntry::Ai(AiDifficulty::Marshal),
             setup::VERA_AI => NetworkRosterEntry::Ai(AiDifficulty::Vera),
             _ => launch
                 .humans
@@ -1015,6 +1038,36 @@ mod tests {
         assert_eq!(guest.network_setup().unwrap().humans.len(), 3);
         assert_eq!(guest.network_vacancy(2), None);
         assert_eq!(projected_roster(&guest).unwrap()[2], "Late");
+    }
+
+    /// VERA: a bot row (Vanguard, Marshal) reaches a guest as that bot, in
+    /// the options' AI arrays and in the roster names.
+    #[test]
+    fn bot_rows_survive_options_and_roster() {
+        for (difficulty, name) in [
+            (AiDifficulty::Vanguard, setup::VANGUARD_AI),
+            (AiDifficulty::Marshal, setup::MARSHAL_AI),
+        ] {
+            let mut host = fixture(true);
+            host.set_network_row_kind(3, NetworkRowKind::Ai(difficulty))
+                .unwrap();
+            let room = projected_room(&host, 1).unwrap();
+            let guest = fixture(false);
+            let parsed = host_options(
+                &guest,
+                &crate::skirmish_modes::stock_skirmish_modes(),
+                &room,
+                2,
+            )
+            .unwrap();
+            assert_eq!(parsed.launch.opponents[0].difficulty, difficulty);
+            let names = projected_roster(&host).unwrap();
+            assert_eq!(names[3], name);
+            assert_eq!(
+                parsed_roster(&guest, &names).unwrap()[3],
+                NetworkRosterEntry::Ai(difficulty)
+            );
+        }
     }
 
     #[test]

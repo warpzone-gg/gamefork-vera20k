@@ -118,7 +118,7 @@ pub(crate) fn dock_bottom_inset(
 
 /// Whether an overlay plays: attached, and on for this battle
 /// (`touch_hud::set_enabled`).
-pub(crate) fn active() -> bool {
+pub fn active() -> bool {
     crate::touch_hud::active()
 }
 
@@ -234,6 +234,9 @@ pub enum HudDispatch {
     CommandBar(usize),
     Hotkey(HotkeyCommand),
     CombatSelect { kind: Option<String> },
+    /// *(Warpzone fork)* a Build card's quantity menu row
+    /// (`input::cameo_menu`): the cameo's id and the row's word.
+    CameoMenu { id: String, action: String },
 }
 
 /// One deferred touch HUD step returned in queue order by [`step_next_command`].
@@ -507,6 +510,9 @@ fn apply(ctx: &mut MobileHudCtx<'_>, command: Command) -> Option<HudStep> {
             })));
         }
         Command::Group { .. } => {}
+        Command::CameoMenu { id, action } => {
+            return Some(HudStep::Action(HudDispatch::CameoMenu { id, action }));
+        }
         Command::SelectType { id } => select_type(ctx, &id),
         Command::Deselect => {
             hud(|hud| hud.lock = None);
@@ -604,7 +610,10 @@ fn apply(ctx: &mut MobileHudCtx<'_>, command: Command) -> Option<HudStep> {
         }
         Command::Building { action } => building_order(ctx, &action),
         Command::Pan { dx, dy } if dx.is_finite() && dy.is_finite() => {
-            let scale = ctx.platform.window.scale_factor() as f32;
+            // *(Warpzone fork)* the surface is smaller than the
+            // screen (`display_insets::render_scale`).
+            let scale = (ctx.platform.window.scale_factor()
+                * crate::util::display_insets::render_scale()) as f32;
             crate::app::input::camera::pan_window_pixels(
                 ctx.match_state.input,
                 ctx.renderer.frame_scale(ctx.frontend.screen),
@@ -1454,7 +1463,7 @@ fn aim_at(
 }
 
 fn snapshot(ctx: &mut MobileHudCtx<'_>) -> Value {
-    let (items, supers) = strip_items(&mut ctx.match_state, ctx.settings);
+    let (mut items, supers) = strip_items(&mut ctx.match_state, ctx.settings);
     let frontend = ctx.frontend;
     let match_view = ctx.match_state.as_view();
     let input = match_view.input;
@@ -1574,6 +1583,26 @@ fn snapshot(ctx: &mut MobileHudCtx<'_>) -> Value {
         out["radar"] = json!(radar);
     }
 
+    // A cameo's quantity menu: whether it builds endlessly, and whether
+    // it may build more than one at a time (`input::cameo_menu`).
+    for item in &mut items {
+        let Some(id) = item["id"].as_str().map(str::to_owned) else {
+            continue;
+        };
+        let category = active_rules
+            .and_then(|rules| rules.object(&id))
+            .map(crate::sim::production::category_for_object);
+        item["endless"] = json!(category.is_some_and(|category| input
+            .build_repeat()
+            .is_repeating(&id, category)));
+        item["many"] = json!(
+            category
+                .is_some_and(|category| crate::app::input::cameo_menu_kinds::offers(
+                    category,
+                    crate::app::input::cameo_menu_kinds::CameoMenuAction::Endless
+                ))
+        );
+    }
     out["items"] = Value::Array(items);
     out["supers"] = Value::Array(supers);
 
@@ -1669,7 +1698,9 @@ fn snapshot(ctx: &mut MobileHudCtx<'_>) -> Value {
             None => hud(|hud| hud.info = None),
         }
         let teams = sim.projected_control_groups();
-        out["groups"] = Value::Array((1..=5).map(|n| json!(teams[n].len())).collect());
+        // Teams 1 to 5 (the Teams page), and on to 9 for the always shown
+        // team buttons (Warpzone fork).
+        out["groups"] = Value::Array((1..=9).map(|n| json!(teams[n].len())).collect());
     }
     out
 }

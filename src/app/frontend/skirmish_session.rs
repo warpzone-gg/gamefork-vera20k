@@ -286,6 +286,12 @@ impl MultiplayerShellRuntime {
         let ini = IniFile::from_bytes(&self.settings_ini).unwrap_or_else(|_| IniFile::from_str(""));
         let side = process_assets.read_multiplayer_country(&ini, self.local_preferences.side);
         read_local_preference_fields(&ini, &mut self.local_preferences);
+        // Warpzone: the player is called by their account's name.
+        if self.local_preferences.handle_source == HandleSource::Native
+            && let Some(name) = crate::app::warpzone_hooks::player_name()
+        {
+            self.set_handle(&name);
+        }
         self.local_preferences.side = side;
         self.refresh_multiplayer_country_catalog(process_assets);
     }
@@ -626,7 +632,8 @@ impl MultiplayerShellRuntime {
                 5 => Some(AiDifficulty::Normal),
                 6 => Some(AiDifficulty::Hard),
                 8 => Some(AiDifficulty::Vera),
-                _ => None,
+                // VERA: the fork's rows (`AiDifficulty::network_row`).
+                row => AiDifficulty::from_network_row(row),
             };
             // A fallback smaller map cannot admit an extended saved AI. This
             // read leaves the retained profile intact; map/mode admission below
@@ -724,6 +731,7 @@ impl MultiplayerShellRuntime {
                         AiDifficulty::Normal => 5,
                         AiDifficulty::Hard => 6,
                         AiDifficulty::Vera => 8,
+                        extra => extra.network_row(),
                     },
                     country: ai.country_shell_value(),
                     colour: ai.color_shell_value(),
@@ -2293,7 +2301,13 @@ fn ai_row_type_from_persisted(value: i32) -> SkirmishAiRowType {
         4 => SkirmishAiRowType::Hard,
         5 => SkirmishAiRowType::Normal,
         6 => SkirmishAiRowType::Easy,
-        8 => SkirmishAiRowType::Vera,
+        // VERA: past the stock codes 1 and 4..6.
+        7 => SkirmishAiRowType::Vanguard,
+        8 => SkirmishAiRowType::CncBrutal,
+        9 => SkirmishAiRowType::CncExtreme,
+        10 => SkirmishAiRowType::CncNightmare,
+        11 => SkirmishAiRowType::Marshal,
+        12 => SkirmishAiRowType::Vera,
         _ => SkirmishAiRowType::None,
     }
 }
@@ -2306,7 +2320,12 @@ fn persisted_row_type(value: SkirmishAiRowType) -> i32 {
         SkirmishAiRowType::Hard => 4,
         SkirmishAiRowType::Normal | SkirmishAiRowType::Bot(_) => 5,
         SkirmishAiRowType::Easy => 6,
-        SkirmishAiRowType::Vera => 8,
+        SkirmishAiRowType::Vanguard => 7,
+        SkirmishAiRowType::CncBrutal => 8,
+        SkirmishAiRowType::CncExtreme => 9,
+        SkirmishAiRowType::CncNightmare => 10,
+        SkirmishAiRowType::Marshal => 11,
+        SkirmishAiRowType::Vera => 12,
     }
 }
 
@@ -3530,6 +3549,7 @@ WOLTaunts=junk
             multi_engineer: false,
             harvester_truce: false,
             no_harvester_auto_attack: true,
+            promotion_upgrades: 0,
         };
         rt.sync_skirmish_session_options(sandbox_session);
         assert_eq!(rt.effective_skirmish_session(), Some(sandbox_session));

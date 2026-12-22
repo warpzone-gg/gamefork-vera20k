@@ -342,6 +342,9 @@ pub fn seat_action_text(action: SeatAction) -> String {
         SeatAction::FillAi(Some(AiDifficulty::Normal)) => fill("VERA:DifficultyNormal"),
         SeatAction::FillAi(Some(AiDifficulty::Hard)) => fill("VERA:DifficultyHard"),
         SeatAction::FillAi(Some(AiDifficulty::Vera)) => fill("VERA:DifficultyVera"),
+        SeatAction::FillAi(Some(extra)) => {
+            crate::i18n::tr_fill("VERA:FillWithAi", &[("d", &extra.extra_label())])
+        }
         SeatAction::FillAi(None) => fill("VERA:RandomDifficulty"),
         SeatAction::CloseAll => crate::i18n::tr("VERA:CloseAll"),
         SeatAction::OpenClosed => crate::i18n::tr("VERA:OpenClosedSeats"),

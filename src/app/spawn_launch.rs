@@ -13,6 +13,52 @@ use crate::app::frontend::spawn_ini::{SpawnGame, SpawnRequest, SpawnTransport};
 use crate::app::frontend::startup_options::RetailStartupOptions;
 use crate::app::match_bootstrap::{MatchSeedClock, MatchSeedSource, OrdinaryMatchSeedClock};
 
+/// *(VERA, Warpzone fork)* A Warpzone launch names a map of the
+/// player's own game (`Ice_Age.yro`, or one inside a MIX) instead of a file
+/// beside spawn.ini. Find it the way the skirmish shell does, loose files
+/// first, and extract a MIX-only map beside spawn.ini, because the direct
+/// spawn reads the map file itself. A CnCNet file's map is already a path.
+fn resolve_named_map(
+    state: &AppState,
+    session: &mut crate::skirmish_launch::SkirmishLaunchSession,
+) -> Result<()> {
+    let name = session
+        .selected_map_file
+        .clone()
+        .context("launch has no map")?;
+    if crate::util::file_system::is_file(std::path::Path::new(&name)) {
+        return Ok(());
+    }
+    let root = &state
+        .config
+        .game_config()
+        .context("no asset directory")?
+        .paths
+        .ra2_dir;
+    let path = match crate::map::source::local_map_path(root, &name) {
+        Ok(path) => path,
+        Err(error) => {
+            let assets = state
+                .process_assets
+                .manager()
+                .context("retail assets are unavailable")?;
+            let (logical, bytes) = crate::map::source::asset_map_candidates(&name)
+                .into_iter()
+                .find_map(|candidate| {
+                    let bytes = assets.resolve_ref(&candidate)?.bytes.to_vec();
+                    Some((candidate, bytes))
+                })
+                .ok_or(error)?;
+            let path = std::env::current_dir()?.join(format!("warpzone-{logical}"));
+            std::fs::write(&path, bytes)
+                .with_context(|| format!("cannot write {}", path.display()))?;
+            path
+        }
+    };
+    session.selected_map_file = Some(path.to_str().context("map path is not UTF-8")?.to_owned());
+    Ok(())
+}
+
 /// The exit status of a launch that failed, as before (anyhow's error exit).
 pub(crate) const FAILED_LAUNCH_EXIT_CODE: i32 = 1;
 
@@ -477,7 +523,15 @@ impl App {
         self.spawn_request = Some(request);
     }
 
-    pub(super) fn start_spawn_session(state: &mut AppState, request: SpawnRequest) -> Result<()> {
+    pub(super) fn start_spawn_session(
+        state: &mut AppState,
+        mut request: SpawnRequest,
+    ) -> Result<()> {
+        match &mut request.game {
+            SpawnGame::Skirmish(session) => resolve_named_map(state, session)?,
+            SpawnGame::Network(network) => resolve_named_map(state, &mut network.session)?,
+            SpawnGame::Campaign(_) => {}
+        }
         ensure!(
             state.frontend.main_menu.shell_error().is_none(),
             "retail assets are unavailable: {}",
@@ -1118,9 +1172,11 @@ impl App {
         platform: &crate::app::PlatformState,
         external_launch: &ExternalLaunch,
     ) -> bool {
-        external_launch.is_external()
+        (external_launch.is_external()
             && Self::spawn_hidden_window_requested()
-            && platform.window.is_visible() == Some(false)
+            && platform.window.is_visible() == Some(false))
+            // *(Warpzone fork)* a warp standby renders offscreen.
+            || crate::app::warpzone::standby_hidden()
     }
 
     /// Record the end-of-match owner's decision for an external launch or an

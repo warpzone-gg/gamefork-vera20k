@@ -1141,6 +1141,8 @@ impl Simulation {
             self.replaying_recorded_commands,
             generated,
         );
+        // VERA house control: the Rust bots play after the Houses' own AI.
+        self.run_house_bots(rules, overlay_registry, effects);
         if self.trigger_movie_waiting() {
             return Ok(FrameTailResult::TriggerMovie(
                 TriggerMovieResume::BeforeQueue,

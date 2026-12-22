@@ -29,6 +29,8 @@ test-focus = []
 tests-skirmish-launch = []
 
 [dependencies]
+anyhow = { workspace = true }
+log = { workspace = true }
 vera20k-util = { path = "../util" }
 vera20k-rules = { path = "../rules" }
 vera20k-map = { path = "../map" }

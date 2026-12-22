@@ -1084,7 +1084,17 @@ fn build_limit(
     obj: &ObjectType,
     count_in_production: bool,
 ) -> CanBuild {
-    let limit = obj.build_limit;
+    let mut limit = obj.build_limit;
+    // *(VERA, Warpzone fork)* Super weapons "One of each": a
+    // super-weapon building the shell switch governs takes BuildLimit=1.
+    if session.game_options().warp.super_weapon_one
+        && obj.category == crate::rules::object_type::ObjectCategory::Building
+        && obj.super_weapon.is_some()
+        && !rules.is_build_tech(&obj.id)
+        && (limit == 0 || limit > 1)
+    {
+        limit = 1;
+    }
     let ares = rules.ares_form();
     if ares
         && houses.get(&owner).is_some_and(|house| {

@@ -121,6 +121,12 @@ mod network_goodbye;
 pub(crate) mod online_driver;
 pub(crate) use vera20k_app_leaf::app::outcome_banner_art;
 pub(crate) mod persistence;
+/// *(Warpzone fork)* the Warpzone integration and its hooks.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+pub mod warpzone;
+pub(crate) use vera20k_app_leaf::app::warpzone_hooks;
+/// *(Warpzone fork)* Save/load of network matches, map changes.
+pub(crate) mod match_files;
 pub(crate) use vera20k_app_presentation::app::presentation;
 mod redraw_policy;
 pub(crate) use vera20k_app_leaf::app::session_types;
@@ -217,8 +223,9 @@ pub const WINDOW_TITLE: &str = if crate::rules::PHOBOS_ENABLED {
 };
 
 /// Identity stamp shared by the status screen and the telemetry capture. Not a
-/// retail build string.
-pub(crate) const BUILD_STAMP: &str = concat!("VERA20K ", env!("CARGO_PKG_VERSION"));
+/// retail build string. *(Warpzone fork)* A Warpzone release names
+/// its own version (build.rs `warpzone_release`).
+pub(crate) const BUILD_STAMP: &str = concat!("VERA20K ", env!("VERA_STAMP_VERSION"));
 
 /// The build two games must share to play together: the package version and
 /// build.rs's hash of the sources and enabled Cargo features
@@ -270,6 +277,9 @@ pub struct App {
     /// (`input::touch`). A synthetic `CursorMoved` must not pass for the OS
     /// pointer, which is what clears the touch-parked cursor.
     dispatching_touch: bool,
+    /// *(Warpzone fork)* controllers, opened with the first frame.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    pads: Option<crate::app::warpzone::gamepad::Pads>,
     /// Set in the browser while `window_event` processes a `CursorMoved`
     /// already synthesized from locked `DeviceEvent::MouseMotion` or replayed
     /// from `held_window_events`, so `browser_cursor_position` does not
@@ -341,6 +351,8 @@ impl App {
             mod_switch: None,
             ask_for_game_folder: false,
             dispatching_touch: false,
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+            pads: None,
             #[cfg(all(feature = "wasm", target_arch = "wasm32", target_os = "unknown"))]
             replaying_cursor_moved: false,
             #[cfg(target_os = "android")]
@@ -372,6 +384,8 @@ impl App {
             mod_switch: None,
             ask_for_game_folder: false,
             dispatching_touch: false,
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+            pads: None,
             #[cfg(all(feature = "wasm", target_arch = "wasm32", target_os = "unknown"))]
             replaying_cursor_moved: false,
             #[cfg(target_os = "android")]
@@ -405,6 +419,8 @@ impl App {
             mod_switch: None,
             ask_for_game_folder: false,
             dispatching_touch: false,
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+            pads: None,
             #[cfg(all(feature = "wasm", target_arch = "wasm32", target_os = "unknown"))]
             replaying_cursor_moved: false,
             #[cfg(target_os = "android")]
@@ -438,6 +454,8 @@ impl App {
             mod_switch: None,
             ask_for_game_folder: false,
             dispatching_touch: false,
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+            pads: None,
             #[cfg(all(feature = "wasm", target_arch = "wasm32", target_os = "unknown"))]
             replaying_cursor_moved: false,
             #[cfg(target_os = "android")]

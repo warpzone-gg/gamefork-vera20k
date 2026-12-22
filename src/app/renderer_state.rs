@@ -736,7 +736,12 @@ pub fn match_zoom_geometry(
 ) -> crate::ui::main_menu_dialogs::options::ZoomGeometry {
     use crate::ui::main_menu_dialogs::options::{FrameShape, Zoom, ZoomGeometry};
     let (width, height) = (gpu.config().width, gpu.config().height);
-    let density = Zoom::screen_density_percent(platform.window.scale_factor());
+    // *(Warpzone fork)* per surface pixel: Android may draw into a
+    // surface smaller than the screen (`display_insets::render_scale`), and
+    // Auto must keep a game pixel per dp when it steps down mid-match.
+    let density = Zoom::screen_density_percent(
+        platform.window.scale_factor() * crate::util::display_insets::render_scale(),
+    );
     // The touch HUD lays its overlay over the whole window, so
     // its battlefield fills the window too: never the 4:3 frame's bars.
     #[cfg(any(

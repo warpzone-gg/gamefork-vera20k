@@ -122,8 +122,33 @@ pub(crate) fn autosave_game(
     )
 }
 
+/// *(Warpzone fork)* A save of a running network match under the
+/// name every peer derives alike (`app::match_files`), so a later load names
+/// the same match and frame on every machine.
+pub(crate) fn save_game_named(
+    state: &mut AppState,
+    description: &str,
+    file_name: &str,
+) -> Result<PathBuf, SaveCommandError> {
+    save(
+        &state.platform,
+        &state.renderer,
+        state.frontend.chrome.screen(),
+        &mut state.match_state,
+        &state.persistence,
+        &state.settings,
+        &state.audio,
+        &state.diag,
+        &state.process_assets,
+        Some(description),
+        SaveDestination::Named(file_name),
+    )
+}
+
 enum SaveDestination<'a> {
     Player(Option<&'a Path>),
+    /// *(Warpzone fork)* `save_game_named`'s file name.
+    Named(&'a str),
     /// `autosave::FILE_NAME`, replacing the previous autosave.
     Autosave,
     InitialCampaign(&'a str),
@@ -456,6 +481,7 @@ impl PreparedSave<'_> {
                     repository.write_initial_campaign(filename, &bytes)
                 }
                 SaveDestination::Autosave => repository.write_autosave(&bytes),
+                SaveDestination::Named(filename) => repository.write_named(filename, &bytes),
             }
             .map_err(Into::into)
         });

@@ -324,7 +324,8 @@ impl<T, const CAPACITY: usize> DoList<T, CAPACITY> {
 
     /// Fixture access to queued entries. Gameplay mutates them only through
     /// admission, dispatch and retirement; this invalidates the occupancy cache.
-    #[cfg(any(test, feature = "test-support"))]
+    /// VERA house control also rewrites queued sender bytes after a resync
+    /// (`Simulation::remap_pending_senders`).
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> {
         self.native_count = None;
         self.entries.iter_mut()

@@ -856,6 +856,18 @@ pub struct ScenarioSession {
     control_authority: ControlAuthority,
     /// This process's House and command source, outside the shared hash.
     view: LocalViewIdentity,
+    /// VERA house control (`sim::house_control`): senders whose House was
+    /// handed to nobody, the computer or a bot. Their records still keep
+    /// the lockstep going, but their gameplay commands are dropped.
+    #[serde(default)]
+    muted_senders: Vec<i8>,
+    /// Offline, the local player's House was handed away the same way.
+    #[serde(default)]
+    local_sender_muted: bool,
+    /// VERA house control: who takes the House of a player who leaves or
+    /// is lost (EXIT, REMOVEPLAYER); `None` as in gamemd (the House goes).
+    #[serde(default)]
+    departed_house_control: Option<crate::sim::house_control::HouseControl>,
     /// Scenario+11E4 is included in Save689372's complete Scenario block and
     /// retained by Load6894A8/NoInit683560. Fresh Clear_Scene starts at4.
     start_header: crate::map::preview::ScenarioStartHeader,
@@ -1124,8 +1136,9 @@ impl ScenarioSession {
     /// `Some(n)` lets an object take each upgrade crate up to `n` times;
     /// `None` plays gamemd's own arms, once. As No Harvester Auto-Attack, a
     /// match plays it only where it plays its room's options. With Extra
-    /// Upgrade Crates on, every upgrade crate counts (at least once), since
-    /// the HP crate shares the Armor crate's multiplier.
+    /// Upgrade Crates or Promotion Upgrades on, every upgrade crate counts
+    /// (at least once), since the HP crate shares the Armor crate's
+    /// multiplier and a promotion grants the crates' bonuses.
     pub const fn upgrade_crate_limit(&self) -> Option<u16> {
         // A room's or save's value plays clamped, as the menu admits it.
         let limit = crate::sim::game_options::admitted_upgrade_crate_limit(
@@ -1135,7 +1148,7 @@ impl ScenarioSession {
             None
         } else if limit > 1 {
             Some(limit)
-        } else if self.game_options.extra_upgrade_crates {
+        } else if self.game_options.extra_upgrade_crates || self.game_options.promotion_upgrades >= 100 {
             Some(1)
         } else {
             None
@@ -1146,6 +1159,26 @@ impl ScenarioSession {
     /// played only where the match plays its room's options.
     pub const fn extra_upgrade_crates(&self) -> bool {
         self.rule_policy.uses_room_options() && self.game_options.extra_upgrade_crates
+    }
+
+    /// *(VERA, Warpzone fork)* Fire Only in Sight
+    /// ([`WarpRules::fire_in_sight`](crate::sim::game_options::WarpRules::fire_in_sight)),
+    /// played only where the match plays its room's options.
+    pub const fn fire_in_sight(&self) -> bool {
+        self.rule_policy.uses_room_options() && self.game_options.warp.fire_in_sight
+    }
+
+    /// VERA's Promotion Upgrades ([`GameOptions::promotion_upgrades`]): its
+    /// factor in percent, played only where the match plays its room's
+    /// options; 0 while off.
+    pub fn promotion_upgrades(&self) -> u16 {
+        if self.rule_policy.uses_room_options() {
+            crate::sim::game_options::admitted_promotion_upgrades(i64::from(
+                self.game_options.promotion_upgrades,
+            ))
+        } else {
+            0
+        }
     }
 
     pub const fn lighting(&self) -> &ScenarioLightingState {
@@ -1190,6 +1223,11 @@ impl ScenarioSession {
 
     pub const fn game_options(&self) -> &GameOptions {
         &self.game_options
+    }
+
+    /// VERA match rules (`sim::match_rules`): an option changed mid-match.
+    pub(crate) fn game_options_mut(&mut self) -> &mut GameOptions {
+        &mut self.game_options
     }
 
     pub const fn fog_regrow_timer(&self) -> CdTimer {
@@ -1301,6 +1339,11 @@ impl ScenarioSession {
         table: impl IntoIterator<Item = (u32, InternedId)>,
     ) {
         self.start_slot_houses = table.into_iter().collect();
+    }
+
+    /// *(Warpzone fork)* The match's launch seed.
+    pub fn match_seed(&self) -> u64 {
+        self.seed
     }
 
     // ---- Fixture operations ----------------------------------------------
@@ -1741,6 +1784,89 @@ impl ScenarioSession {
     /// The scenario admitted source-specific control grants.
     pub const fn has_custom_control_grants(&self) -> bool {
         self.control_authority.has_any_grants()
+    }
+
+    /// VERA house control: the identity sender map made explicit, so one
+    /// sender can be moved; `local_index` is the local House's index.
+    fn materialize_sender_map(&mut self, house_count: usize, local_index: Option<usize>) {
+        if self.shared_house_sources.is_empty() {
+            self.shared_house_sources = (0..house_count.min(128)).map(|i| i as u8).collect();
+            if self.view.shared_house_source.is_none() {
+                self.view.shared_house_source = local_index.and_then(|i| i8::try_from(i).ok());
+            }
+        }
+    }
+
+    /// VERA house control: `sender` now commands House `house`.
+    pub(crate) fn assign_sender(
+        &mut self,
+        sender: i8,
+        house: usize,
+        house_count: usize,
+        local_index: Option<usize>,
+    ) {
+        let (Ok(slot), Ok(house_byte)) = (usize::try_from(sender), u8::try_from(house)) else {
+            return;
+        };
+        self.materialize_sender_map(house_count, local_index);
+        if slot >= self.shared_house_sources.len() {
+            return;
+        }
+        self.shared_house_sources[slot] = house_byte;
+        self.muted_senders.retain(|&muted| muted != sender);
+    }
+
+    /// VERA house control: every sender commanding House `house` is muted.
+    pub(crate) fn mute_senders_of(
+        &mut self,
+        house: usize,
+        house_count: usize,
+        local_index: Option<usize>,
+    ) {
+        self.materialize_sender_map(house_count, local_index);
+        for (sender, &mapped) in self.shared_house_sources.iter().enumerate() {
+            let sender = sender as i8;
+            if usize::from(mapped) == house && !self.muted_senders.contains(&sender) {
+                self.muted_senders.push(sender);
+            }
+        }
+    }
+
+    pub fn sender_muted(&self, sender: i8) -> bool {
+        self.muted_senders.contains(&sender)
+    }
+
+    pub fn departed_house_control(&self) -> Option<crate::sim::house_control::HouseControl> {
+        self.departed_house_control
+    }
+
+    pub fn set_departed_house_control(
+        &mut self,
+        control: Option<crate::sim::house_control::HouseControl>,
+    ) {
+        self.departed_house_control = control;
+    }
+
+    /// VERA house control after a resync: the whole sender map at once.
+    /// `houses[sender]` is the House index that sender commands, or `None`
+    /// for a muted sender; `local` is this process's sender.
+    pub(crate) fn install_sender_map(&mut self, houses: &[Option<u8>], local: Option<i8>) {
+        self.shared_house_sources = houses.iter().map(|h| h.unwrap_or(0)).collect();
+        self.muted_senders = houses
+            .iter()
+            .enumerate()
+            .filter(|(_, h)| h.is_none())
+            .map(|(s, _)| s as i8)
+            .collect();
+        self.view.shared_house_source = local;
+    }
+
+    pub fn local_sender_muted(&self) -> bool {
+        self.local_sender_muted
+    }
+
+    pub(crate) fn set_local_sender_muted(&mut self, muted: bool) {
+        self.local_sender_muted = muted;
     }
 
     /// VERA shared control: whether any players share a House, so that
@@ -2452,6 +2578,11 @@ impl ScenarioSession {
         opts.game_speed.hash(hasher);
         opts.ai_difficulty.hash(hasher);
         opts.ai_players.hash(hasher);
+        // *(VERA, Warpzone fork)* only when set: hashes stay
+        // upstream's otherwise.
+        if opts.warp != crate::sim::game_options::WarpRules::default() {
+            opts.warp.hash(hasher);
+        }
         // VERA's own option, folded only while on, so a match without it
         // hashes as it did before the option.
         if opts.no_harvester_auto_attack {
@@ -2463,6 +2594,10 @@ impl ScenarioSession {
         }
         if opts.extra_upgrade_crates {
             b"extra-upgrade-crates-v1".hash(hasher);
+        }
+        if opts.promotion_upgrades != 0 {
+            b"promotion-upgrades-v1".hash(hasher);
+            opts.promotion_upgrades.hash(hasher);
         }
     }
 
@@ -2543,6 +2678,9 @@ impl ScenarioSession {
             shared_house_sources: Vec::new(),
             control_authority: ControlAuthority::default(),
             view: LocalViewIdentity::default(),
+            muted_senders: Vec::new(),
+            local_sender_muted: false,
+            departed_house_control: None,
             start_header: crate::map::preview::ScenarioStartHeader::default(),
             campaign: None,
             campaign_map_stage: 0,

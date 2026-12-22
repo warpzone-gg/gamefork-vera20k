@@ -155,7 +155,7 @@ pub struct LibraryNews {
     pub stars_moved: bool,
 }
 
-const FAVORITES_FILE: &str = "MapFavorites.txt";
+pub const FAVORITES_FILE: &str = "MapFavorites.txt";
 
 impl MapLibrary {
     pub fn folders(&self) -> OnlineMapFolders {
@@ -363,9 +363,12 @@ impl MapLibrary {
             .map(|key| format!("{key}\n"))
             .collect();
         if let Err(error) = crate::util::file_system::create_dir_all(path.parent().unwrap_or(&path))
-            .and_then(|()| crate::util::file_system::write(&path, text))
+            .and_then(|()| crate::util::file_system::write(&path, &text))
         {
             log::warn!("Could not save the map favorites: {error}");
+        } else if crate::util::config::account_settings_dir() == path.parent() {
+            // *(VERA, Warpzone fork)* favourites follow the account.
+            crate::app::warpzone_hooks::sync_push("settings/map-favorites", &text);
         }
     }
 
@@ -636,7 +639,7 @@ fn list_kept_file(
 fn start_catalog(config: &crate::app::config::Config) -> Option<Receiver<Result<Vec<OnlineMap>>>> {
     let cache = config
         .game_config()
-        .map(|config| config.paths.settings_dir().to_path_buf())?;
+        .map(|config| config.paths.machine_settings_dir().to_path_buf())?;
     crate::app::worker::spawn(
         "vera-map-library",
         Arc::new(AtomicBool::new(false)),

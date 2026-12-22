@@ -468,6 +468,18 @@ impl LanConnections {
         true
     }
 
+    /// *(Warpzone fork)* The same peers on fresh channels: queues,
+    /// sequence counters and response history start over (a match restarted
+    /// from a save under a new scope, `LiveCommandSession::restarted_at`).
+    pub fn renew_peers(&mut self) {
+        let peers: Vec<(i32, SocketAddrV4)> = self.peers().collect();
+        self.reset();
+        for (id, endpoint) in peers {
+            self.add_peer(id, endpoint)
+                .expect("the same peers were admitted before");
+        }
+    }
+
     /// The private-channel part of `0x00540A80`; a subsequent peer starts with
     /// fresh queues, sequence counters and response history.
     pub fn reset(&mut self) {

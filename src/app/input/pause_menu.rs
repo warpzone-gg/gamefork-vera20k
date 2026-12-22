@@ -235,6 +235,13 @@ pub fn current_layout(
     } else {
         layout.internet = None;
     }
+    // *(Warpzone fork)* every peer saves and loads in a Warpzone
+    // (LAN-scoped, direct lockstep) match (`app::match_files`).
+    if live_network
+        .is_some_and(|live| live.lan_scope().is_some() && !live.uses_sequenced_lockstep())
+    {
+        layout.enable_match_files();
+    }
     Some(layout)
 }
 
@@ -287,7 +294,9 @@ pub fn options_page_layout(
             page.dialog.menu_plan(),
         )
         .with_battle_frame((battle.src_width, battle.src_height))
-        .with_screen_density(platform.window.scale_factor()),
+        .with_screen_density(
+            platform.window.scale_factor() * crate::util::display_insets::render_scale(),
+        ),
     )
 }
 

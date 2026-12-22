@@ -62,7 +62,7 @@ pub fn render_diplomacy_shell(
     );
     let taunts_on = multiplayer_shell_runtime.taunts_on(mode);
     let skirmish_map = super::skirmish_selected_map_name(skirmish_shell_state, maps);
-    let (_, view) = crate::app::input::diplomacy::sync(
+    let (layout, view) = crate::app::input::diplomacy::sync(
         platform,
         renderer,
         screen,
@@ -154,6 +154,24 @@ pub fn render_diplomacy_shell(
             ]
             .map(|c| c.id());
             paint.nodes(ime, bit_font, shell_art, dialogs, rules, strings, ui, &tail, style);
+            // *(Warpzone fork)* who controls each House, and new
+            // Houses (`warpzone::diplomacy_controls`).
+            if let Some(rt) = sim_runtime.runtime() {
+                for (text, rect) in crate::app::warpzone_hooks::diplomacy_cells(rt, &layout, &view) {
+                    paint
+                        .texts
+                        .push(crate::render::shell_text::draw_in_rect_scaled(
+                            bit_font,
+                            &text,
+                            crate::render::shell_text::TextRect::of(rect),
+                            super::SHELL_LABEL_TEXT_RGB,
+                            crate::ui::shell::geom::ShellAlign::NONE,
+                            [0.0, 0.0],
+                            super::SHELL_CONTROL_TEXT_DEPTH,
+                            1.0,
+                        ));
+                }
+            }
         },
     );
     super::in_game_shell::render_in_game_shell_frame(

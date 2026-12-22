@@ -412,6 +412,12 @@ impl LoadingRequest {
             .as_deref()
             .and_then(Path::to_str)
             .unwrap_or_else(|| self.startup().physical_map_file());
+        let map_code = match self.skirmish_launch_session() {
+            Some(session) => {
+                crate::skirmish_launch::session_patches(&ra2_dir, session)?
+            }
+            None => Vec::new(),
+        };
         let mut loaded = init::load_map_initial_with_assets(
             ra2_dir,
             asset_manager,
@@ -470,10 +476,13 @@ impl LoadingRequest {
         {
             loaded = loaded.with_mod_additions(&additions)?;
         }
-        match map_additions {
-            Some(additions) => loaded.with_mod_additions(additions),
-            None => Ok(loaded),
-        }
+        let mut loaded = match map_additions {
+            Some(additions) => loaded.with_mod_additions(additions)?,
+            None => loaded,
+        };
+        // VERA: after the network checks, which hash the map as sent.
+        loaded.apply_map_code(&map_code)?;
+        Ok(loaded)
     }
 
     fn skirmish_launch_session(&self) -> Option<&SkirmishLaunchSession> {

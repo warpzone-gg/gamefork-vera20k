@@ -318,6 +318,10 @@ fn wide_overlay_ids_converts_with_empty_held_routines_and_round_trips() {
                 + JUMPJET_DEFAULT_READ.len()
                 + 2
                 + 2 * NONE_OPTION.len()
+                // *(Warpzone fork)* the fork's fields in this
+                // world (match options, house control, bots, the Houses'
+                // attack mode, Fire Only in Sight).
+                + 25
         );
         GameSnapshot::load_with_resources(&bytes).unwrap();
     });
@@ -998,6 +1002,8 @@ fn retired_driver_saves_resume_with_ordinary_computer_control() {
         (_, 1),
         (_, 1),
         (_, 1),
+        // *(Warpzone fork)* `HouseState::attack_move_buildings`.
+        (_, 1),
     ] = widths.as_slice()
     else {
         panic!(
@@ -1082,7 +1088,9 @@ fn drop_pod_entity_converts_with_stopped_charge_timer_and_clear_fire_once_flag()
     let current = save_codec::serialize(&entity).unwrap();
     assert_eq!(
         current.len(),
-        old.len() + 8 + 1 + 4 + 4 + 1 + 1,
+        // *(Warpzone fork)* + 10: the fork's promotion progress
+        // (`CrateMultipliers::promotion_points`, `promotions`).
+        old.len() + 8 + 1 + 4 + 4 + 1 + 1 + 10,
         "the two new entity fields, the warhead interval counter, the mind-control threat frame, the absent parked-shield option, and the absent kratos_aircraft_attitude option add their wire bytes"
     );
 

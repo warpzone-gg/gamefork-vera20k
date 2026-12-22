@@ -1470,6 +1470,13 @@ fn owner_is_local(
     local_owner_name: Option<&str>,
 ) -> bool {
     let owner_str = interner.resolve(owner);
+    // *(Warpzone fork)* a spectator watching one House's view
+    // hears that House's announcements (base under attack, unit ready ..),
+    // not the ones of the House it handed away. A name compare only: no
+    // sight plane is read for it.
+    if let Some(viewed) = crate::app::warpzone_hooks::viewed_house() {
+        return viewed.eq_ignore_ascii_case(owner_str);
+    }
     local_owner_name.is_some_and(|local| local.eq_ignore_ascii_case(owner_str))
 }
 

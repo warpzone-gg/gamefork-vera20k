@@ -5,6 +5,28 @@
 use super::*;
 use crate::sim::world::intern_rule_type_ids;
 
+/// VERA (Warpzone fork): a spectator's load keeps what a
+/// player's load resets, so the world equals the host's that saved it.
+#[test]
+fn spectator_load_keeps_the_scenario_rng_cursor() {
+    use crate::util::spectator_load::{running_state_kept, with_running_state_kept};
+    let mut sim = Simulation::new();
+    sim.session_mut_for_test()
+        .set_map_name_for_test("MAP01.MAP".to_string());
+    sim.scenario_rng_mut_for_test().next_u32();
+    let saved = sim.scenario_rng().logical_state();
+    let bytes = GameSnapshot::save_validated(&sim, 0x11, 0x22, "Spectate", 0x33);
+    let player = GameSnapshot::load_validated(&bytes, 0x11, 0x22, "MAP01.MAP").unwrap();
+    assert_ne!(player.sim.scenario_rng().logical_state(), saved);
+    let watcher = with_running_state_kept(|| {
+        GameSnapshot::load_validated(&bytes, 0x11, 0x22, "MAP01.MAP")
+    })
+    .unwrap();
+    assert_eq!(watcher.sim.scenario_rng().logical_state(), saved);
+    assert_eq!(watcher.sim.state_hash(), sim.state_hash());
+    assert!(!running_state_kept());
+}
+
 fn rules_with_four_sides() -> crate::rules::ruleset::RuleSet {
     let ini = "\
 [Sides]\n\

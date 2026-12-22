@@ -11,6 +11,8 @@
 pub const GAME_STACK_BYTES: usize = 8 << 20;
 
 pub mod android_autofill;
+/// *(Warpzone fork)* a spectator's load keeps the running state.
+pub mod spectator_load;
 pub mod android_credentials;
 pub mod android_editable;
 pub mod android_ime;

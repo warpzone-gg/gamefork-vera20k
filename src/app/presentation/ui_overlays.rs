@@ -3973,6 +3973,41 @@ pub fn build_software_cursor_instances(
     (vec![sprite], Some(SoftwareCursorDraw { id, frame: index }))
 }
 
+/// *(Warpzone fork)* The hotspot, in cursor pixels, of the
+/// cursor a draw shows.
+pub(crate) fn software_cursor_hotspot(
+    presentation: &MatchPresentationState,
+    draw: SoftwareCursorDraw,
+) -> Option<[f32; 2]> {
+    Some(presentation.atlases().software_cursor()?.get(draw.id)?.hotspot)
+}
+
+/// *(Warpzone fork)* The cursor sprite `quad` (frame pixels,
+/// `hotspot` from its top left) as the window draws it through `raster`
+/// (Jan, 2026-12-20: on Android the cursor was often half see-through or
+/// twitched, more at some zooms). A fractional frame-to-window scale gave
+/// its pixels uneven widths under the nearest sampler, and its corners,
+/// rounded apart, a width that changed as it moved: lines doubled or
+/// dropped from frame to frame. It is drawn at a whole number of window
+/// pixels per cursor pixel instead (the scale rounded, at least 1), at a
+/// whole window pixel, with the hotspot where the pointer is.
+pub(crate) fn crisp_window_cursor(
+    raster: crate::render::bit_font::TextRaster,
+    quad: SpriteInstance,
+    hotspot: [f32; 2],
+) -> SpriteInstance {
+    let whole = raster.scale.round().max(1.0);
+    let point = raster.point([quad.position[0] + hotspot[0], quad.position[1] + hotspot[1]]);
+    SpriteInstance {
+        position: [
+            point[0].round() - hotspot[0] * whole,
+            point[1].round() - hotspot[1] * whole,
+        ],
+        size: quad.size.map(|length| length * whole),
+        ..quad
+    }
+}
+
 /// The texture of the frame a draw's cursor sprite was built from.
 pub(crate) fn software_cursor_texture(
     presentation: &MatchPresentationState,

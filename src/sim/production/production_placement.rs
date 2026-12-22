@@ -1525,15 +1525,24 @@ pub(crate) fn entity_provides_build_area_for_relation(
         } else {
             session.game_options().build_off_ally
                 && existing.eligibile_for_ally_building
-                && (own || allied)
+                && (own || allied && ally_yard_admitted(session, existing))
         }
     } else if own {
         // Retail also checks BuildOffAlly for own buildings with BaseNormal=no.
         // Stock types eligible for allied building already have BaseNormal=yes.
         existing.base_normal
     } else {
-        session.game_options().build_off_ally && existing.eligibile_for_ally_building && allied
+        session.game_options().build_off_ally
+            && existing.eligibile_for_ally_building
+            && allied
+            && ally_yard_admitted(session, existing)
     }
+}
+
+/// *(VERA, Warpzone fork)* Build Off Ally "Construction Yards":
+/// only an allied yard gives room.
+fn ally_yard_admitted(session: &ScenarioSession, existing: &ObjectType) -> bool {
+    !session.game_options().warp.ally_yards_only || existing.construction_yard
 }
 
 /// Relation-from-owner-name wrapper used by callers that only have a name.

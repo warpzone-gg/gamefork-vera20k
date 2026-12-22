@@ -658,6 +658,14 @@ fn resolve_command_subject<'a>(
         | Command::SelectGesture { .. }
         | Command::MoveFlash { .. }
         | Command::AssignControlGroup { .. } => CommandSubject::Local,
+        // VERA house control and match rules: any sender may issue them,
+        // with or without a House of its own (`sim::house_control`,
+        // `sim::match_rules`); their executors check what they change.
+        Command::SetHouseControl { .. }
+        | Command::AddHouse { .. }
+        | Command::SetMatchRule { .. }
+        | Command::SetAttackMoveBuildings { .. }
+        | Command::MatchFile { .. } => CommandSubject::Local,
     }
 }
 

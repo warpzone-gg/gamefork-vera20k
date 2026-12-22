@@ -88,6 +88,20 @@ fn the_last_entry_follows_every_branch() {
 /// layout looked like.
 const OLDEST_PROVEN: u32 = 0x8552_7908;
 
+/// *(Warpzone fork)* The fork's older writers stored four of its
+/// `Command` variants before `CameoAtFactory`, where today's types cannot
+/// put them, and the Promotion Upgrades PR branch's option had another
+/// shape: their saves are proven by their frozen files instead
+/// (`warpzone-*.sav`, `release_save_tests`).
+const FORK_LAYOUTS: [u32; 6] = [
+    0xCB4F_1665,
+    0x8C9B_E484,
+    0xAA8B_57FB,
+    0xA36D_5EB4,
+    0xA387_EE66,
+    0xBC2F_7255,
+];
+
 /// A layout's id is a digest of its description. Today's description without
 /// what the history says a layout lacks must therefore have that layout's id:
 /// an entry that names too little, too much or the wrong layout to follow
@@ -98,6 +112,9 @@ fn each_layout_is_this_one_without_what_later_writers_added() {
         let mut proven = 0;
         let mut wrong = Vec::new();
         for layout in layouts().skip_while(|&layout| layout != OLDEST_PROVEN) {
+            if FORK_LAYOUTS.contains(&layout) {
+                continue;
+            }
             let Some(lacking) = lacking(layout) else {
                 continue;
             };

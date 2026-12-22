@@ -109,6 +109,14 @@ pub struct GameOptions {
     /// [`ScenarioSession::extra_upgrade_crates`](crate::sim::scenario_session::ScenarioSession::extra_upgrade_crates).
     #[serde(default)]
     pub extra_upgrade_crates: bool,
+    /// VERA's Promotion Upgrades, an option gamemd never had: past elite, an
+    /// object's kills keep counting, and each further promotion grants a
+    /// random upgrade crate's bonus. The value is the factor in percent each
+    /// promotion's points take over the one before (one of
+    /// [`PROMOTION_UPGRADE_FACTORS`]); 0 is off. Read through
+    /// [`ScenarioSession::promotion_upgrades`](crate::sim::scenario_session::ScenarioSession::promotion_upgrades).
+    #[serde(default)]
+    pub promotion_upgrades: u16,
     /// Alliances can be changed mid-game. Rules+0x14BB (YR addition). VERA's
     /// room sets it per match with its In-game Allying checkbox.
     pub ally_change_allowed: bool,
@@ -131,7 +139,83 @@ pub struct GameOptions {
     pub ai_difficulty: i32,
     /// Number of AI opponents. Rules+0x14A8.
     pub ai_players: i32,
+    /// *(VERA, Warpzone fork)* The setup's extra rules
+    /// (`sim::match_rules`).
+    #[serde(default)]
+    pub warp: WarpRules,
 }
+
+/// *(VERA, Warpzone fork)* Setup choices gamemd has no option for
+/// (Jan, 2026-11-12), read where the simulation decides; the defaults play
+/// as gamemd.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub struct WarpRules {
+    /// With crates on: 0 fewer (half), 1 normal, 2 twice, 3 four times as
+    /// many as `[CrateRules]` gives.
+    pub crate_amount: u8,
+    /// With super weapons on: each House may own one building of each
+    /// super-weapon type (`BuildLimit=1`).
+    pub super_weapon_one: bool,
+    /// With Build Off Ally on: only next to allied Construction Yards.
+    pub ally_yards_only: bool,
+    /// Fire only in sight (Jan, 2026-12-20): a player's units pick no
+    /// target, and strike back at no attacker, they cannot see: under the
+    /// black shroud, or with fog of war outside their House's sight (a
+    /// building they saw stays a target). An order given still stands.
+    /// Read through
+    /// [`ScenarioSession::fire_in_sight`](crate::sim::scenario_session::ScenarioSession::fire_in_sight).
+    #[serde(default)]
+    pub fire_in_sight: bool,
+}
+
+impl Default for WarpRules {
+    fn default() -> Self {
+        Self {
+            crate_amount: 1,
+            super_weapon_one: false,
+            ally_yards_only: false,
+            fire_in_sight: false,
+        }
+    }
+}
+
+impl WarpRules {
+    /// The spawn file's `VeraRules=` text: `key:value` pairs, `;`-separated.
+    pub fn to_text(&self) -> String {
+        format!(
+            "crates:{};sw_one:{};yards:{};sight:{}",
+            self.crate_amount,
+            u8::from(self.super_weapon_one),
+            u8::from(self.ally_yards_only),
+            u8::from(self.fire_in_sight),
+        )
+    }
+
+    /// Reads [`Self::to_text`]; unknown or malformed pairs keep the default.
+    pub fn from_text(text: &str) -> Self {
+        let mut out = Self::default();
+        for pair in text.split(';') {
+            let Some((key, value)) = pair.split_once(':') else {
+                continue;
+            };
+            let Ok(n) = value.trim().parse::<u16>() else {
+                continue;
+            };
+            match key.trim() {
+                "crates" => out.crate_amount = n.min(3) as u8,
+                "sw_one" => out.super_weapon_one = n != 0,
+                "yards" => out.ally_yards_only = n != 0,
+                "sight" => out.fire_in_sight = n != 0,
+                _ => {}
+            }
+        }
+        out
+    }
+}
+
+/// *(Warpzone fork)* The Upgrade Crate Limit choices of the
+/// setup's rules (`sim::match_rules`): gamemd's once (0), then powers of two.
+pub const UPGRADE_LEVELS: [u16; 11] = [0, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
 
 /// The most a match lets one object take the same upgrade crate
 /// ([`GameOptions::upgrade_crate_limit`]).
@@ -147,6 +231,21 @@ pub const fn admitted_upgrade_crate_limit(limit: i64) -> u16 {
     } else {
         limit as u16
     }
+}
+
+/// Promotion Upgrades' choices: off, then the factor in percent each
+/// promotion past elite takes over the one before (1x, 1.25x ... 5x).
+pub const PROMOTION_UPGRADE_FACTORS: [u16; 8] = [0, 100, 125, 150, 200, 300, 400, 500];
+
+/// A Promotion Upgrades factor as a match plays it: the largest choice at or
+/// below `value`, so 0 and anything below 100 are off and anything above
+/// 500 is 5x.
+pub fn admitted_promotion_upgrades(value: i64) -> u16 {
+    PROMOTION_UPGRADE_FACTORS
+        .into_iter()
+        .rev()
+        .find(|factor| i64::from(*factor) <= value)
+        .unwrap_or(0)
 }
 
 impl Default for GameOptions {
@@ -168,6 +267,7 @@ impl Default for GameOptions {
             no_harvester_auto_attack: false,
             upgrade_crate_limit: 0,
             extra_upgrade_crates: false,
+            promotion_upgrades: 0,
             ally_change_allowed: true,
             bans: RoomBans::default(),
             starting_credits: 10000,
@@ -176,6 +276,7 @@ impl Default for GameOptions {
             game_speed: 1,
             ai_difficulty: 0,
             ai_players: 0,
+            warp: WarpRules::default(),
         }
     }
 }

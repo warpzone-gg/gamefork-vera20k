@@ -3611,6 +3611,36 @@ impl App {
             return;
         }
         let (x, y) = state.match_state.input.cursor_px();
+        // VERA (Warpzone fork): the level checkboxes and the rule
+        // rows below them (`warpzone::skirmish_options`).
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        if down == Some(true) && !super::shell_skirmish::skirmish_list_open(&state.dialogs) {
+            let layout = crate::app::frontend::shell_layout::skirmish_layout(
+                &state.renderer,
+                state.frontend.chrome.screen(),
+                &state.frontend.skirmish_shell_state,
+                &state.maps,
+            );
+            if crate::app::warpzone::skirmish_options::click(
+                &mut state.frontend.skirmish_shell_state,
+                &layout,
+                x,
+                y,
+            ) {
+                play_ui_sounds(
+                    crate::app::shell_rules::active_rules(
+                        state.frontend.chrome.rules_source(),
+                        &state.shell_rules,
+                        state.match_state.sim_runtime.rules(),
+                    ),
+                    state.process_assets.audio_catalog(),
+                    &mut state.audio.sfx_player,
+                    UiSound::from(crate::ui::shell::page::PageCue::Checkbox).into(),
+                );
+                state.platform.window.request_redraw();
+                return;
+            }
+        }
         let over_name =
             down == Some(true) && crate::ui::skirmish_shell::page::over_name(&state.dialogs, x, y);
         if over_name {

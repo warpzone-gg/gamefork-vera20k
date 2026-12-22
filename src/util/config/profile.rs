@@ -162,6 +162,7 @@ impl<'a> StartupIni<'a> {
                 saved_game_dir: game.is_some(),
                 mod_name: self.get("Paths", "Mod")?.map(str::to_owned),
                 migration: None,
+                machine_settings_dir: None,
             },
             graphics: GraphicsConfig {
                 extra_animations: self.flag("VERA", "ExtraAnimations", true)?,

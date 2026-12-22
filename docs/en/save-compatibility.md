@@ -251,6 +251,13 @@ frame where one of them first matters; such replays are not converted. Rules
 that set `[General] AlternateSingleBurstUnitSides=yes` keep their digest and
 play that key as before, and `=no` already had its own.
 
+*(Warpzone fork)* Layout `0xAA8B57FB` is this fork's writer: upstream's
+newest layout (`0xCC11C32D`) with VERA's Promotion Upgrades, the match option's
+factor and each object's points and promotions past elite. The fork's earlier
+writer `0xCB4F1665` (0.4.7-wz.50 to wz.53) stored them on the Extra Upgrade
+Crates layout; every upstream layout converts with the option off and no
+progress, as those games played.
+
 Run the menu and compatibility tests with this command.
 
 ```sh

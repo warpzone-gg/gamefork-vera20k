@@ -292,6 +292,14 @@ impl Mods {
     /// The switch that gives a run this program starts the same mod, or none:
     /// such a run must not choose for itself from VERA.INI.
     pub fn child_args(&self) -> Vec<OsString> {
+        // A Warpzone mod: the child reads the same active set itself.
+        if self
+            .active
+            .as_ref()
+            .is_some_and(|active| active.folder.starts_with(WARPZONE_PREFIX))
+        {
+            return Vec::new();
+        }
         self.active
             .as_ref()
             .map_or(ModSwitch::NoMod, |active| {
@@ -481,16 +489,42 @@ fn resolve(
             format!("Could not load mod {folder}: {error}\n\nThis start uses the original game.")
         })?,
     };
+    resolve_dir(folder, dir)
+}
+
+/// *(VERA, Warpzone fork)* The `folder` of a mod from the Warpzone
+/// mod archive: not a folder in `Mods`, so no switch names it.
+const WARPZONE_PREFIX: &str = "warpzone:";
+
+/// The game mod of the Warpzone launcher's active mod set, if any.
+fn warpzone_mod_dir() -> Option<(String, PathBuf)> {
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    return crate::app::warpzone_hooks::game_mod_dir();
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    None
+}
+
+/// *(VERA, Warpzone fork)* The Warpzone set's game mod `name` in
+/// `dir`, as [`resolve`] takes a folder in `Mods`.
+fn resolve_warpzone(name: String, dir: &Path) -> Result<ActiveMod, String> {
+    let dir = ModFolder::open(dir, None).map_err(|error| {
+        format!("Could not load mod {name}: {error}\n\nThis start uses the original game.")
+    })?;
+    resolve_dir(format!("{WARPZONE_PREFIX}{name}"), dir)
+}
+
+/// A mod's folder as the launch uses it, or why not ([`resolve`]).
+fn resolve_dir(folder: String, dir: ModFolder) -> Result<ActiveMod, String> {
     // The manifest itself may be encrypted. In that case only the folder name is available.
     if !crate::util::content_crypt::installed() && holds_encrypted_files(&dir) {
         log::warn!("Mod {folder} is encrypted and no content decoder was handed over");
         let title = ModDefinition::read(&dir)
-            .map(|info| info.title(&folder))
+            .map(|info| info.title(folder.strip_prefix(WARPZONE_PREFIX).unwrap_or(&folder)))
             .unwrap_or_else(|_| folder.clone());
         return Err(crate::i18n::tr_fill("VERA:ModEncrypted", &[("mod", &title)]));
     }
     let info = ModDefinition::read(&dir)?;
-    let title = info.title(&folder);
+    let title = info.title(folder.strip_prefix(WARPZONE_PREFIX).unwrap_or(&folder));
     let version = env!("VERA20K_VERSION");
     if let Some(needs) = info
         .needs
@@ -532,6 +566,13 @@ pub fn launch_mod(
     paths: &PathsConfig,
     switch: Option<&ModSwitch>,
 ) -> Result<Option<ActiveMod>, String> {
+    // *(VERA, Warpzone fork)* the Warpzone set's game mod, as
+    // `begin` takes it.
+    if switch.is_none()
+        && let Some((name, dir)) = warpzone_mod_dir()
+    {
+        return resolve_warpzone(name, &dir).map(Some);
+    }
     wanted(paths, switch, true)
         .map(|wanted| resolve(paths, wanted, None))
         .transpose()
@@ -785,14 +826,26 @@ pub fn begin(paths: &PathsConfig, switch: Option<&ModSwitch>, hidden: bool) -> M
     if !hidden && HAS_FOLDER {
         prepare_folder(&paths.mods_dir());
     }
-    let Some(wanted) = wanted(paths, switch, !hidden) else {
-        return mods;
+    // *(VERA, Warpzone fork)* The Warpzone launcher's active mod set
+    // (`app::warpzone::mods`): its game mod comes before config.toml's
+    // choice; a switch still decides.
+    let warpzone = (switch.is_none() && !hidden)
+        .then(warpzone_mod_dir)
+        .flatten();
+    let wanted = match warpzone {
+        Some(_) => None,
+        None => wanted(paths, switch, !hidden),
     };
     let prepared = match switch {
         Some(ModSwitch::Picture { prepared, .. }) if hidden => Some(prepared.as_path()),
         _ => None,
     };
-    let active = match resolve(paths, wanted, prepared) {
+    let resolved = match (warpzone, wanted) {
+        (Some((name, dir)), _) => resolve_warpzone(name, &dir),
+        (None, Some(wanted)) => resolve(paths, wanted, prepared),
+        (None, None) => return mods,
+    };
+    let active = match resolved {
         Ok(active) => active,
         Err(notice) => {
             mods.notice = Some(notice);

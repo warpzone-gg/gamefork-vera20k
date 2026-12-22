@@ -107,7 +107,7 @@ pub fn render_pause_menu_shell(
                     PauseMenuButton::Resume if shared_pause.is_some() => {
                         crate::i18n::tr("VERA:ReturnToGame")
                     }
-                    _ => caption(template.control(button)?.caption()),
+                    _ => caption(template.shown_control(button)?.caption()),
                 });
             }
             if let Some(slider) = slot(INTERNET_CAPTIONS, id) {

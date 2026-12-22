@@ -713,6 +713,9 @@ impl Simulation {
     /// New and deserialized simulations start disabled with an empty profile.
     /// The telemetry build and the in-game performance panel turn it on.
     pub fn set_frame_profiling(&mut self, enabled: bool) {
+        if self.frame_profiling != enabled {
+            self.bot_profile.clear();
+        }
         set_frame_profiling(&mut self.frame_profiling, &mut self.frame_profile, enabled)
     }
 
@@ -752,7 +755,20 @@ impl Simulation {
     /// previous point instead of the whole elapsed match.
     #[cfg(feature = "telemetry")]
     pub fn reset_frame_profile(&mut self) {
-        reset_frame_profile(&mut self.frame_profile)
+        reset_frame_profile(&mut self.frame_profile);
+        self.bot_profile.clear();
+    }
+
+    /// Whether diagnostic wall-clock measurement is on.
+    #[cfg(feature = "telemetry")]
+    pub fn frame_profiling(&self) -> bool {
+        self.frame_profiling
+    }
+
+    /// *(Warpzone fork)* each bot House's think time (ns) since
+    /// the last reset, while measurement is on.
+    pub fn bot_profile(&self) -> &[(crate::sim::intern::InternedId, u128)] {
+        &self.bot_profile
     }
 }
 

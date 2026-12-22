@@ -338,7 +338,7 @@ impl MatchAtlases {
         self.bridge_atlas.as_ref()
     }
 
-    pub(crate) fn sidebar_cameo_atlas(&self) -> Option<&SidebarCameoAtlas> {
+    pub fn sidebar_cameo_atlas(&self) -> Option<&SidebarCameoAtlas> {
         self.sidebar_cameo_atlas.as_ref()
     }
 
@@ -515,6 +515,11 @@ impl HouseColorPresentation {
 
     pub fn house_color_map(&self) -> &HouseColorMap {
         &self.house_color_map
+    }
+
+    /// *(Warpzone fork)* the colours of Houses added or renamed mid-match.
+    pub fn house_color_map_mut(&mut self) -> &mut HouseColorMap {
+        &mut self.house_color_map
     }
 
     pub fn house_roster(&self) -> &HouseRoster {

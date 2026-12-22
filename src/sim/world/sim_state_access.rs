@@ -784,6 +784,14 @@ pub fn install_session_admission(
 }
 
 impl Simulation {
+    /// VERA house control: who takes a departed player's House
+    /// (`ScenarioSession::departed_house_control`). Every peer sets the same.
+    pub fn set_departed_house_control(
+        &mut self,
+        control: Option<crate::sim::house_control::HouseControl>,
+    ) {
+        self.session.set_departed_house_control(control);
+    }
     /// The accepted network setup's MaxAhead ([`ScenarioSession::install_network_timing`]).
     pub fn install_network_timing(&mut self, max_ahead_frames: i32) {
         install_network_timing(&mut self.session, max_ahead_frames)

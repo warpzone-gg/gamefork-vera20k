@@ -34,10 +34,12 @@ pub enum MenuPick {
 /// How Balance weighs a seat in Skirmish, which has one person and no
 /// rating: an AI by its difficulty, the player as a Hard AI.
 fn strength(seat: Option<AiDifficulty>) -> u32 {
-    match seat {
+    // *(Warpzone fork)* VERA's bot and custom-AI rows weigh as the
+    // stock difficulty their House is created with.
+    match seat.map(AiDifficulty::stock) {
         Some(AiDifficulty::Easy) => 1,
         Some(AiDifficulty::Normal) => 2,
-        Some(AiDifficulty::Hard | AiDifficulty::Vera) | None => 3,
+        _ => 3,
     }
 }
 
@@ -309,6 +311,11 @@ pub fn apply_seat_action(
                 AiDifficulty::Easy => SkirmishAiRowType::Easy,
                 AiDifficulty::Normal => SkirmishAiRowType::Normal,
                 AiDifficulty::Hard => SkirmishAiRowType::Hard,
+                AiDifficulty::Vanguard => SkirmishAiRowType::Vanguard,
+                AiDifficulty::CncBrutal => SkirmishAiRowType::CncBrutal,
+                AiDifficulty::CncExtreme => SkirmishAiRowType::CncExtreme,
+                AiDifficulty::CncNightmare => SkirmishAiRowType::CncNightmare,
+                AiDifficulty::Marshal => SkirmishAiRowType::Marshal,
                 AiDifficulty::Vera => SkirmishAiRowType::Vera,
             },
             SeatAction::RemoveAi if active => SkirmishAiRowType::None,

@@ -268,6 +268,40 @@ pub(crate) fn mind_control_threat_blocked(
 /// `TechnoClass::ReceiveDamage @ 0x00702A43`: whether the damaged `victim`
 /// turns on `source`. Every gate is a pure read (no RNG), taken in native
 /// order.
+/// *(VERA, Warpzone fork)* Fire Only in Sight
+/// ([`ScenarioSession::fire_in_sight`]): whether a human player's object
+/// may strike back at `source`: the player sees its cell (explored, and with
+/// fog of war in current sight; a building seen before counts). Always true
+/// without the option, for a computer's object, or where the player's sight
+/// cannot be read.
+fn in_sight_for_fire(
+    session: &ScenarioSession,
+    houses: &Houses,
+    fog: &FogState,
+    house: InternedId,
+    source: &GameEntity,
+) -> bool {
+    if !session.fire_in_sight() || !crate::sim::world::owner_is_human(session, houses, house) {
+        return true;
+    }
+    let structure = source.category() == EntityCategory::Structure;
+    let [x, y] = if structure {
+        crate::sim::movement::ground_pose::object_center_xy(source)
+    } else {
+        crate::sim::movement::ground_pose::position_world_xy(&source.position)
+    };
+    let cell = |v| u16::try_from(crate::util::lepton::lepton_to_cell(v));
+    let (Ok(rx), Ok(ry)) = (cell(x), cell(y)) else {
+        return true;
+    };
+    fog.sees_cell_now(
+        house,
+        rx,
+        ry,
+        session.game_options().fog_of_war && !structure,
+    ) != Some(false)
+}
+
 pub(crate) fn should_retaliate(
     occupancy: &crate::sim::occupancy::OccupancyGrid,
     entity_store: &EntityStore,
@@ -348,6 +382,9 @@ pub(crate) fn should_retaliate(
     // `0x00708899`: the source is disguised to the owner (vt+0xC8).
     let allied = is_ally_by_object(Some(alliances), interner, victim.owner(), source.owner());
     if allied || source.is_disguised_to(victim.owner(), Some(fog), Some(alliances), interner) {
+        return false;
+    }
+    if !in_sight_for_fire(session, houses, fog, victim.owner(), source) {
         return false;
     }
     // Every weapon read below goes through GetWeapon (vt+0x3F8), which for an
@@ -660,6 +697,10 @@ pub(crate) fn slave_miner_should_return_fire(
             .is_some_and(|house| house.multiplay_passive());
     let spared_by_option = session.no_harvester_auto_attack_spares(source.category(), source_type);
     if !passive_owner && !spared_by_option {
+        return false;
+    }
+    // VERA (Warpzone fork): Fire Only in Sight.
+    if !in_sight_for_fire(session, houses, fog, victim.owner(), source) {
         return false;
     }
     let mut subject = super::fire_error_world::FireSubject {

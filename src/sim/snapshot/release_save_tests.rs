@@ -89,6 +89,7 @@ released_saves! {
     main_2fa56e65b: "main-2fa56e65b", 0xE22F_31C7, Skirmish;
     main_ccccbcf1d: "main-ccccbcf1d", 0xECEB_F24E, Skirmish;
     main_26715e34e: "main-26715e34e", 0xCC5E_136F, Skirmish;
+    main_02a98fc80: "main-02a98fc80", 0xCB4F_1665, Skirmish;
     main_5c39b4800: "main-5c39b4800", 0xB868_EF26, Skirmish;
     main_sidebar_collapse: "main-sidebar-collapse", 0xE0D6_64DC, Skirmish;
     bot_seats_05756bb86: "bot-seats-05756bb86", 0xDFF2_CD6E, Skirmish;
@@ -145,6 +146,10 @@ module_attach_routines: "module-attach-routines", 0xA335_AD26, Skirmish;
         "phobos-anim-weapon-attach-and-crater-detached", 0xB77B_FB4D, Skirmish;
     phobos_shield_transfer_state: "phobos-shield-transfer-state", 0xECAC_4C4A, Skirmish;
     kratos_aircraft_pitch: "kratos-aircraft-pitch", 0xE752_322A, Skirmish;
+    warpzone_e206f0049: "warpzone-e206f0049", 0xAA8B_57FB, Skirmish;
+    warpzone_6a3b3ab91: "warpzone-6a3b3ab91", 0xA36D_5EB4, Skirmish;
+    warpzone_wz57: "warpzone-wz57", 0xA387_EE66, Skirmish;
+    warpzone_wz58: "warpzone-wz58", 0xBC2F_7255, Skirmish;
 }
 
 const TUNNEL_FIXTURE: &str = "v0.3.9-tunnel";
@@ -816,6 +821,9 @@ fn resume_player_file(
             // Two deployment keys default to yes: reverse-on-undeploy and the
             // unit drawer, each a one-byte bincode bool.
             let deploy_anim_yes: &[u8] = &[1];
+            // *(Warpzone fork)* the setup's warp rules default to a
+            // normal crate amount (1) and every switch off.
+            let warp_rules_normal: &[u8] = &[1, 0, 0, 0];
             // The Phobos parasite read state defaults to `CullingTarget=infantry`.
             let parasite_default: &[u8] = &[0, 0, 8, 0];
             // The Phobos Jumpjet override read state defaults to nine `None`s.
@@ -834,6 +842,7 @@ fn resume_player_file(
                         || fill == timer_blink_color_five
                         || fill == missing_cameo_stock
                         || fill == deploy_anim_yes
+                        || fill == warp_rules_normal
                         || fill == parasite_default
                         || fill == jumpjet_default
                         || fill.iter().all(|&byte| byte == 0),

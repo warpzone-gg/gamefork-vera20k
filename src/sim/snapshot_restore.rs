@@ -361,7 +361,11 @@ impl Simulation {
             // Retail reads the saved scenario RNG, then immediately reseeds it;
             // mapgen starts at seed 0 until the live process cursor is bound
             // during player-load admission.
-            self.scenario_rng = crate::sim::rng::SimRng::new(0);
+            // VERA (Warpzone fork): a spectator's copy of a running
+            // match keeps the Scenario cursor (`spectator_load`).
+            if !crate::util::spectator_load::running_state_kept() {
+                self.scenario_rng = crate::sim::rng::SimRng::new(0);
+            }
             self.mapgen_rng = crate::sim::rng::SimRng::new(0);
         }
     }
@@ -383,7 +387,9 @@ impl Simulation {
             if !self.scenario_rng.valid_checkpoint() || !self.mapgen_rng.valid_checkpoint() {
                 return Err(AdmittedSnapshotCheckError::InvalidRandomCursor);
             }
-        } else {
+        } else if !crate::util::spectator_load::running_state_kept() {
+            // VERA (Warpzone fork): a spectator's copy of the
+            // running match keeps them, as the host that goes on playing does.
             self.reset_planning_after_player_load();
         }
         Ok(())

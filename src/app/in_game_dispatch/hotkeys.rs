@@ -1474,6 +1474,20 @@ pub(crate) fn run_window_command(
     platform.window.request_redraw();
 }
 
+/// *(Warpzone fork)* The attack-move buildings mode as the bar
+/// shows it: what the player last asked for, else the House's.
+pub(crate) fn attack_move_buildings_shown(match_state: &MatchState) -> bool {
+    match_state.input.attack_move_buildings_wanted().unwrap_or_else(|| {
+        match_state.sim_runtime.runtime().is_some_and(|rt| {
+            let sim = &rt.simulation;
+            sim.session()
+                .current_house()
+                .and_then(|house| sim.houses().get(&house))
+                .is_some_and(|house| house.attack_move_buildings())
+        })
+    })
+}
+
 /// Native command-bar IDs use the same command endpoints as keyboard input.
 /// Team right-click clears its group (6D0660); the other source actions reuse
 /// the existing input owners rather than introducing a second gameplay path.
@@ -1651,6 +1665,36 @@ pub(crate) fn dispatch_command_bar(
             match_state.input.toggle_attack_move_mode();
             return;
         }
+        // *(Warpzone fork)* the attack-move buildings mode: a
+        // House setting every peer applies (`Command::SetAttackMoveBuildings`).
+        14 => {
+            let shown = attack_move_buildings_shown(match_state);
+            let Some(rt) = match_state
+                .sim_runtime
+                .write_sim(crate::app::match_runtime::sim_host::SimWrite::Command)
+            else {
+                return;
+            };
+            let sim = &mut rt.simulation;
+            let Some(owner) = sim
+                .session()
+                .current_house()
+                .map(|id| sim.interner().resolve(id).to_owned())
+            else {
+                return;
+            };
+            let on = !shown;
+            if crate::app::input::commands::schedule_command_in_sim(
+                sim,
+                &owner,
+                crate::sim::command::Command::SetAttackMoveBuildings { on },
+            )
+            .is_some()
+            {
+                match_state.input.set_attack_move_buildings_wanted(Some(on));
+            }
+            return;
+        }
         13 => {
             let mut sounds = UiSounds::default();
             {
@@ -1703,6 +1747,82 @@ pub(crate) fn dispatch_command_bar(
 
 /// Home7315A0 is shared with TAction145. The client's map query forks
 /// Dummy writes so a local H press cannot change authoritative simulation.
+/// *(Warpzone fork)* The hotkeys' own endpoints for the original
+/// sidebar's touch team buttons (`warpzone::touch_ui`), so a button does
+/// exactly what its key does.
+pub(crate) fn dispatch_hud_hotkey(state: &mut crate::app::AppState, command: HotkeyCommand) {
+    if state.match_state.is_input_locked() {
+        return;
+    }
+    let rules_source = crate::app::shell_rules::RulesSource::of(
+        state.frontend.chrome.shell_route(),
+        state.frontend.chrome.screen(),
+    );
+    dispatch_retail_hotkey(
+        &mut state.platform,
+        &state.config,
+        &mut state.renderer,
+        &state.diag,
+        &mut state.shell_art,
+        &mut state.frontend,
+        &mut state.dialogs,
+        &state.shell_layout,
+        &mut state.maps,
+        &mut state.match_state,
+        rules_source,
+        &state.shell_rules,
+        &state.process_assets,
+        &mut state.strings,
+        &mut state.audio,
+        &state.persistence,
+        &mut state.settings,
+        command,
+    );
+}
+
+/// *(Warpzone fork)* the Home camera jump for the Warpzone callers
+/// (a seat change online), which hold the whole `AppState`.
+pub(crate) fn jump_camera_to_base_from_app(state: &mut crate::app::AppState) {
+    jump_camera_to_base(
+        &state.platform,
+        &mut state.renderer,
+        &state.frontend,
+        &mut state.match_state,
+        crate::app::shell_rules::RulesSource::of(
+            state.frontend.chrome.shell_route(),
+            state.frontend.chrome.screen(),
+        ),
+        &state.shell_rules,
+        &state.settings,
+    );
+}
+
+/// *(Warpzone fork)* the pause menu's entry for the Warpzone
+/// callers (gamepad Start), which hold the whole `AppState`.
+pub(crate) fn open_pause_menu_from_app(state: &mut crate::app::AppState) {
+    let rules_source = crate::app::shell_rules::RulesSource::of(
+        state.frontend.chrome.shell_route(),
+        state.frontend.chrome.screen(),
+    );
+    super::open_pause_menu(
+        &mut state.platform,
+        &state.config,
+        &state.renderer,
+        &mut state.shell_art,
+        &mut state.frontend,
+        &mut state.dialogs,
+        &state.shell_layout,
+        &mut state.match_state,
+        rules_source,
+        &state.shell_rules,
+        &state.process_assets,
+        &state.strings,
+        &mut state.audio,
+        &state.persistence,
+        &mut state.settings,
+    );
+}
+
 fn jump_camera_to_base(
     platform: &PlatformState,
     renderer: &mut RendererState,

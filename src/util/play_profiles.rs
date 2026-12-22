@@ -168,6 +168,8 @@ pub enum SkirmishControlKey {
     TechLevel,
     UpgradeCrateLimit,
     ProductionQueueLimit,
+    /// *(Warpzone fork)* VERA's Promotion Upgrades.
+    PromotionUpgrades,
     Bases,
     FogOfWar,
     MultiEngineer,
@@ -181,15 +183,18 @@ pub enum SkirmishControlKey {
     Pathfinding,
     BuildingProductionQueue,
     AutoRepair,
+    /// *(Warpzone fork)* Fire Only in Sight.
+    FireInSight,
 }
 
 impl SkirmishControlKey {
     /// Every control Skirmish Game Options knows how to display, in canonical order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 19] = [
         Self::SuperweaponLimit,
         Self::TechLevel,
         Self::UpgradeCrateLimit,
         Self::ProductionQueueLimit,
+        Self::PromotionUpgrades,
         Self::Bases,
         Self::FogOfWar,
         Self::MultiEngineer,
@@ -203,6 +208,7 @@ impl SkirmishControlKey {
         Self::UnitRebalance,
         Self::BuildingProductionQueue,
         Self::AutoRepair,
+        Self::FireInSight,
     ];
 
     /// Baseline four everyday Skirmish checkboxes used by standalone
@@ -229,6 +235,7 @@ impl SkirmishControlKey {
             Self::TechLevel => "TechLevel",
             Self::UpgradeCrateLimit => "UpgradeCrateLimit",
             Self::ProductionQueueLimit => "ProductionQueueLimit",
+            Self::PromotionUpgrades => "PromotionUpgrades",
             Self::Bases => "Bases",
             Self::FogOfWar => "FogOfWar",
             Self::MultiEngineer => "MultiEngineer",
@@ -242,6 +249,7 @@ impl SkirmishControlKey {
             Self::Pathfinding => "Pathfinding",
             Self::BuildingProductionQueue => "BuildingProductionQueue",
             Self::AutoRepair => "AutoRepair",
+            Self::FireInSight => "FireInSight",
         }
     }
 
@@ -259,6 +267,7 @@ impl SkirmishControlKey {
                 | Self::TechLevel
                 | Self::UpgradeCrateLimit
                 | Self::ProductionQueueLimit
+                | Self::PromotionUpgrades
         )
     }
 
@@ -268,6 +277,7 @@ impl SkirmishControlKey {
             Self::TechLevel => "VERA:TechLevel",
             Self::UpgradeCrateLimit => "VERA:UpgradeCrateLimit",
             Self::ProductionQueueLimit => "VERA:ProductionQueueLimit",
+            Self::PromotionUpgrades => "VERA:PromotionUpgrades",
             Self::Bases => "VERA:Bases",
             Self::FogOfWar => "VERA:FogOfWar",
             Self::MultiEngineer => "VERA:MultiEngineer",
@@ -281,6 +291,7 @@ impl SkirmishControlKey {
             Self::Pathfinding => "VERA:Pathfinding",
             Self::BuildingProductionQueue => "VERA:BuildingProductionQueue",
             Self::AutoRepair => "VERA:AutoRepair",
+            Self::FireInSight => "VERA:FireInSight",
         }
     }
 
@@ -290,6 +301,7 @@ impl SkirmishControlKey {
             Self::TechLevel => "VERA:TechLevelHelp",
             Self::UpgradeCrateLimit => "VERA:UpgradeCrateLimitHelp",
             Self::ProductionQueueLimit => "VERA:ProductionQueueLimitHelp",
+            Self::PromotionUpgrades => "VERA:PromotionUpgradesHelp",
             Self::Bases => "VERA:BasesHelp",
             Self::FogOfWar => "VERA:FogOfWarHelp",
             Self::MultiEngineer => "VERA:MultiEngineerHelp",
@@ -303,6 +315,7 @@ impl SkirmishControlKey {
             Self::Pathfinding => "VERA:PathfindingHelp",
             Self::BuildingProductionQueue => "VERA:BuildingProductionQueueHelp",
             Self::AutoRepair => "VERA:AutoRepairHelp",
+            Self::FireInSight => "VERA:FireInSightHelp",
         }
     }
 }
@@ -660,6 +673,7 @@ impl UiElement {
         Self::Rule(SkirmishControlKey::TechLevel),
         Self::Rule(SkirmishControlKey::UpgradeCrateLimit),
         Self::Rule(SkirmishControlKey::ProductionQueueLimit),
+        Self::Rule(SkirmishControlKey::PromotionUpgrades),
         Self::Rule(SkirmishControlKey::Bases),
         Self::Rule(SkirmishControlKey::FogOfWar),
         Self::Rule(SkirmishControlKey::MultiEngineer),
@@ -673,6 +687,7 @@ impl UiElement {
         Self::Rule(SkirmishControlKey::UnitRebalance),
         Self::Rule(SkirmishControlKey::BuildingProductionQueue),
         Self::Rule(SkirmishControlKey::AutoRepair),
+        Self::Rule(SkirmishControlKey::FireInSight),
         Self::Options(OptionsControlKey::EnhancementsPage),
         Self::Options(OptionsControlKey::ExperimentalPage),
         Self::Options(OptionsControlKey::ExtensionsPage),
@@ -798,6 +813,7 @@ const VERA_RULES_ELEMENTS: &[UiElement] = &[
     UiElement::Rule(SkirmishControlKey::SuperweaponLimit),
     UiElement::Rule(SkirmishControlKey::UpgradeCrateLimit),
     UiElement::Rule(SkirmishControlKey::ProductionQueueLimit),
+    UiElement::Rule(SkirmishControlKey::PromotionUpgrades),
     UiElement::Rule(SkirmishControlKey::ExtraUpgradeCrates),
     UiElement::Rule(SkirmishControlKey::TerrainDeformation),
     UiElement::Rule(SkirmishControlKey::FixOriginalBugs),
@@ -805,6 +821,7 @@ const VERA_RULES_ELEMENTS: &[UiElement] = &[
     UiElement::Rule(SkirmishControlKey::Pathfinding),
     UiElement::Rule(SkirmishControlKey::BuildingProductionQueue),
     UiElement::Rule(SkirmishControlKey::AutoRepair),
+    UiElement::Rule(SkirmishControlKey::FireInSight),
     UiElement::Rule(SkirmishControlKey::SkirmishCheats),
 ];
 
@@ -1093,6 +1110,10 @@ impl MenuPlan {
 /// Profiles, the slider and the rules layer all use the same steps.
 pub const PRODUCTION_QUEUE_LIMITS: [i32; 6] = [0, 50, 100, 250, 500, 1000];
 
+/// *(Warpzone fork)* Promotion Upgrades' choices in percent
+/// (`sim::game_options::PROMOTION_UPGRADE_FACTORS`).
+pub const PROMOTION_UPGRADE_STEPS: [i32; 8] = [0, 100, 125, 150, 200, 300, 400, 500];
+
 pub fn admitted_production_queue_limit(total: i32) -> i32 {
     if PRODUCTION_QUEUE_LIMITS.contains(&total) {
         total
@@ -1238,6 +1259,17 @@ pub const SETTING_SPECS: &[SettingSpec] = &[
         kind: SettingKind::Steps(&PRODUCTION_QUEUE_LIMITS),
         default: SettingDefault::Int(0),
         skirmish_control: Some(SkirmishControlKey::ProductionQueueLimit),
+    },
+    // *(Warpzone fork)* its factor in percent, 0 off.
+    SettingSpec {
+        key: "PromotionUpgrades",
+        label_key: "VERA:PromotionUpgrades",
+        help_key: "VERA:PromotionUpgradesHelp",
+        category: SettingCategory::SkirmishRules,
+        scope: SettingScope::Skirmish,
+        kind: SettingKind::Steps(&PROMOTION_UPGRADE_STEPS),
+        default: SettingDefault::Int(0),
+        skirmish_control: Some(SkirmishControlKey::PromotionUpgrades),
     },
     SettingSpec {
         key: "ExtraUpgradeCrates",

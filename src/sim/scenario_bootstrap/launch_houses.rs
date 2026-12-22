@@ -75,6 +75,9 @@ pub struct NormalizedSkirmishSlot {
     /// (native behaviour, no clips) or to `none`, and
     /// [`crate::rules::personality::personality_for_house`] does the rest.
     pub commander: Option<String>,
+    /// *(VERA, Warpzone fork)* The Rust bot that plays this
+    /// computer slot ([`crate::skirmish_launch::SkirmishAiSlot::bot`]).
+    pub bot: Option<crate::sim::bot::BotKind>,
     /// Requested profile before applying global, campaign and map restrictions.
     pub ai_profile: crate::rules::vera_ai::AiProfile,
     /// A replay or comparison may seat the earlier VERA team AI.
@@ -321,6 +324,16 @@ pub fn initialize_skirmish_launch_houses(
     let slots = normalized_launch_slots(session);
     sim.session
         .install_game_options(session.options.to_game_options(session.ai_player_count));
+    // VERA (Warpzone): a dropped network player's House stays under this
+    // control until they come back; every peer reads the same launch.
+    if session.options.departed.is_some() {
+        sim.set_departed_house_control(
+            session
+                .options
+                .departed
+                .and_then(|(kind, arg)| crate::sim::house_control::decode_control(kind, arg)),
+        );
+    }
     populate_launch_houses(sim, &slots, rules);
     // 688109 installs the original participant-array index0. These normalized
     // slots retain that launch identity; later MCV placement/viewer choice
@@ -1041,6 +1054,7 @@ pub fn normalized_launch_slots(session: &SkirmishLaunchSession) -> Vec<Normalize
             handle: Some(human.name.clone()),
             difficulty: HouseDifficulty::Normal,
             commander: None,
+            bot: None,
             ai_profile: crate::rules::vera_ai::AiProfile::Original,
             previous_vera: false,
             bot_seat: false,
@@ -1065,9 +1079,10 @@ pub fn normalized_launch_slots(session: &SkirmishLaunchSession) -> Vec<Normalize
             observer: false,
             controllers: Vec::new(),
             handle: None,
-            difficulty: HouseDifficulty::from_native(opponent.difficulty.as_i32())
+            difficulty: HouseDifficulty::from_native(opponent.difficulty.stock().as_i32())
                 .expect("native AI difficulty"),
-            commander: None,
+            commander: session.ai_commander(index),
+            bot: crate::sim::bot::kind_for_difficulty(opponent.difficulty),
             ai_profile: session.computer_profile(opponent),
             previous_vera: session
                 .previous_vera_slots
@@ -1330,6 +1345,9 @@ pub fn populate_launch_houses(
             }
         }
         sim.houses.register(house);
+        if let Some(kind) = slot.bot {
+            sim.install_launch_bot(name_id, kind);
+        }
     }
 }
 
@@ -1389,12 +1407,13 @@ pub fn apply_skirmish_ai_opening_credits(
         {
             continue;
         }
-        let coefficient = rules
-            .general
-            .multiplayer_ai_cm
-            .get(house.difficulty().table_index())
-            .copied()
-            .unwrap_or(0);
+        // *(Warpzone fork)* an AI profile's own row first.
+        let coefficient = crate::sim::house_state::house_row(
+            rules,
+            house,
+            "MultiplayerAICM",
+            &rules.general.multiplayer_ai_cm,
+        );
         let grant = native_ai_opening_grant(coefficient, house.economy().available_money());
         house.economy_mut().add_credits(grant);
     }

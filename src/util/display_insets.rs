@@ -23,6 +23,13 @@ pub struct Insets {
 pub struct Hooks {
     /// The cutout and corner radius at the window's top-left, in screen pixels.
     pub insets: fn() -> Insets,
+    /// *(VERA, Warpzone fork)* Window pixels per screen pixel: the
+    /// Android activity draws into a smaller surface the compositor scales up
+    /// ([`render_scale`]).
+    pub render_scale: fn() -> f64,
+    /// *(VERA, Warpzone fork)* Asks the activity for a smaller
+    /// surface ([`lower_render_size`]); false when it has none.
+    pub lower_render_size: fn() -> bool,
 }
 
 static HOOKS: OnceLock<Hooks> = OnceLock::new();
@@ -53,7 +60,39 @@ pub fn frame_offset(render: (u32, u32), window: (u32, u32)) -> (i32, i32) {
     )
 }
 
+/// *(VERA, Warpzone fork)* Window pixels per screen pixel, 1 when
+/// no hook is installed. Android may draw the game into a surface smaller than
+/// the screen and let the compositor scale it up, where the GPU cannot hold
+/// 60 fps at the screen's size (`app::warpzone::render_size`): on a OnePlus
+/// 5T a two-finger pan and pinch ran at 42 fps at the full 2160x1080 and
+/// holds 60 fps at 960x480. The screen's density (`scale_factor`) is in screen
+/// pixels, so whatever reads it per window pixel multiplies by this.
+pub fn render_scale() -> f64 {
+    HOOKS
+        .get()
+        .map(|hooks| (hooks.render_scale)())
+        .filter(|scale| scale.is_finite() && *scale > 0.0)
+        .unwrap_or(1.0)
+}
+
+/// *(VERA, Warpzone fork)* Whether [`lower_render_size`] can ask
+/// anybody (the Android activity's hooks are installed).
+pub fn can_lower_render_size() -> bool {
+    HOOKS.get().is_some()
+}
+
+/// *(VERA, Warpzone fork)* One step smaller surface
+/// (`app::warpzone::render_size`); false where there is none or no hook.
+pub fn lower_render_size() -> bool {
+    HOOKS
+        .get()
+        .is_some_and(|hooks| (hooks.lower_render_size)())
+}
+
 /// The screen's top-left insets, zero when no hook is installed.
 pub fn get() -> Insets {
-    HOOKS.get().map(|hooks| (hooks.insets)()).unwrap_or_default()
+    HOOKS
+        .get()
+        .map(|hooks| (hooks.insets)())
+        .unwrap_or_default()
 }

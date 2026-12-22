@@ -26,6 +26,10 @@ path = "bin/parity-digest.rs"
 name = "sim-bench"
 path = "bin/sim-bench.rs"
 
+# VERA (Warpzone fork): one House against allied computers, headless.
+[[bin]]
+name = "ai-arena"
+path = "bin/ai-arena.rs"
 # Read-only replay inspection, with no sampling in the game client.
 [[bin]]
 name = "movement-trace"

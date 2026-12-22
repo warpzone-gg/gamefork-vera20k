@@ -1254,6 +1254,11 @@ pub struct SfxPlayer {
     /// as the channel's done callback `0x00407A30` stamps the stream's end
     /// time `+0x20` on the audio thread rather than at the next pump.
     eva_ran_out: Option<Arc<OnceLock<crate::util::time::Instant>>>,
+    /// *(Warpzone fork)* The EVA lines started since the app last
+    /// took them ([`Self::take_started_eva_lines`]): the event and the
+    /// sample the selected voice speaks, whose `VOX:` subtitle a superweapon
+    /// launch also posts as text.
+    started_eva_lines: Vec<(crate::util::time::Instant, String, String)>,
     /// The taunt stream `[0x00B1D4D8]` ("Taunt Stream", `0x00752AD0`): a
     /// second StreamPlayer beside EVA's. `PlayFile` stops what it plays, so
     /// a new taunt cuts the last one.
@@ -1473,6 +1478,7 @@ impl SfxPlayer {
             vox: VoxQueue::new(),
             eva_player: None,
             eva_ran_out: None,
+            started_eva_lines: Vec::new(),
             taunt_player: None,
             eva_stream_volume: VolumeInterp::new(VOLUME_SCALE, 0),
             taunt_stream_volume: VolumeInterp::new(VOLUME_SCALE, 0),
@@ -2419,7 +2425,27 @@ impl SfxPlayer {
         })));
         self.eva_ran_out = Some(ran_out);
         self.eva_player = Some(output);
+        // At most a few a second; nothing takes them outside a match.
+        if self.started_eva_lines.len() < 16 {
+            self.started_eva_lines.push((
+                crate::util::time::Instant::now(),
+                node.event.clone(),
+                sample.to_owned(),
+            ));
+        }
         self.vox.started(node);
+    }
+
+    /// *(Warpzone fork)* The EVA lines started in the last two
+    /// seconds and since the last call: each one's event (upper case) and the
+    /// sample spoken. An older one (the match ended before a frame took it)
+    /// is dropped.
+    pub fn take_started_eva_lines(&mut self) -> Vec<(String, String)> {
+        std::mem::take(&mut self.started_eva_lines)
+            .into_iter()
+            .filter(|(at, _, _)| at.elapsed() < std::time::Duration::from_secs(2))
+            .map(|(_, event, sample)| (event, sample))
+            .collect()
     }
 
     /// Build one centred, full-volume output (`VocClass::PlayAtPos`'s volume

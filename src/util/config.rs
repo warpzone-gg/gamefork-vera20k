@@ -104,12 +104,31 @@ pub struct PathsConfig {
     settings_dir: PathBuf,
     /// Previous profile location, read only during the first VERA.INI import.
     legacy_settings_dir: PathBuf,
+    /// *(VERA, Warpzone fork)* The machine's own settings folder
+    /// when `settings_dir` is a Warpzone account's save folder.
+    machine_settings_dir: Option<PathBuf>,
     /// VERA: the folder in [`PathsConfig::mods_dir`] of the mod to play with,
     /// from `[Paths] Mod`. The text as written: `app::mods` decides whether
     /// it names a usable folder, so a wrong name never stops the config load.
     mod_name: Option<String>,
     saved_game_dir: bool,
     migration: Option<legacy::Migration>,
+}
+
+/// *(VERA, Warpzone fork)* The Warpzone account's save folder
+/// (`wz_accounts_save_dir`), chosen once at start before any config load.
+static ACCOUNT_SETTINGS_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// *(VERA, Warpzone fork)* Keep the player's options, profile files
+/// and savegames in `dir` from now on; downloaded maps and other machine
+/// files stay in the machine's settings folder.
+pub fn use_account_settings_dir(dir: PathBuf) {
+    let _ = ACCOUNT_SETTINGS_DIR.set(dir);
+}
+
+/// *(VERA, Warpzone fork)* See [`use_account_settings_dir`].
+pub fn account_settings_dir() -> Option<&'static Path> {
+    ACCOUNT_SETTINGS_DIR.get().map(PathBuf::as_path)
 }
 
 impl PathsConfig {
@@ -133,11 +152,19 @@ impl PathsConfig {
         &self.legacy_settings_dir
     }
 
+    /// *(VERA, Warpzone fork)* Machine files (downloaded maps and
+    /// caches) stay here when [`Self::settings_dir`] is an account's folder.
+    pub fn machine_settings_dir(&self) -> &Path {
+        self.machine_settings_dir
+            .as_deref()
+            .unwrap_or(&self.settings_dir)
+    }
+
     /// VERA's own folder for maps it downloads or receives and for the
     /// random-map dialog's files, so nothing is written into the retail
     /// installation (`map::source::keep_received_map`, `random_map_dir`).
     pub fn downloaded_maps_dir(&self) -> PathBuf {
-        self.settings_dir.join("Maps")
+        self.machine_settings_dir().join("Maps")
     }
 
     /// VERA's folder of mods, one subfolder each (docs/en/modding.md).
@@ -462,7 +489,18 @@ impl GameConfig {
                 .filter(|p| !p.is_empty())
                 .map(|game| working.join(game))
         });
+        let named = game.is_some();
         let mut config = Self::load_from_with_game(&working, &exe, game)?;
+        // *(VERA, Warpzone fork)* the launcher's game folder, then
+        // the Warpzone account's settings folder.
+        if !named {
+            let saved = config.paths.has_saved_game_dir();
+            config = config.with_warpzone_data(saved)?;
+        }
+        if let Some(account) = account_settings_dir() {
+            let machine = std::mem::replace(&mut config.paths.settings_dir, account.to_owned());
+            config.paths.machine_settings_dir = Some(machine);
+        }
         if let Ok(name) = std::env::var("VERA20K_PLAYER_NAME") {
             config.profile.name = Some(name);
         }
@@ -492,6 +530,55 @@ impl GameConfig {
             }
         }
         Ok(config)
+    }
+
+    /// *(VERA, Warpzone fork)* The Warpzone launcher hands the
+    /// player's Red Alert 2 folder it found over as `WARPZONE_DATA_RA2` on an
+    /// ordinary start, but not when its lobby starts a match. Use it and
+    /// remember it in the settings folder; without it and without a
+    /// game folder in VERA.INI, use the remembered folder.
+    #[cfg(not(all(feature = "wasm", target_arch = "wasm32", target_os = "unknown")))]
+    fn with_warpzone_data(self, has_saved_game_dir: bool) -> Result<Self> {
+        let remembered = self.paths.settings_dir().join("warpzone-ra2-dir.txt");
+        if let Some(dir) = std::env::var_os("WARPZONE_DATA_RA2").filter(|dir| !dir.is_empty()) {
+            let dir = PathBuf::from(dir);
+            if let Some(text) = dir.to_str() {
+                let _ = std::fs::create_dir_all(self.paths.settings_dir());
+                if let Err(error) = std::fs::write(&remembered, text) {
+                    log::warn!("Could not remember the Warpzone game folder: {error}");
+                }
+            }
+            log::info!(
+                "Red Alert 2 folder from the Warpzone launcher: {}",
+                dir.display()
+            );
+            return self.with_retail_directory(dir);
+        }
+        if !has_saved_game_dir
+            && let Ok(text) = std::fs::read_to_string(&remembered)
+            && !text.trim().is_empty()
+        {
+            log::info!(
+                "Red Alert 2 folder remembered from Warpzone: {}",
+                text.trim()
+            );
+            return self.with_retail_directory(PathBuf::from(text.trim()));
+        }
+        Ok(self)
+    }
+
+    /// *(VERA, Warpzone fork)* Play the game in `directory`;
+    /// writable settings keep their owner and stay outside it.
+    #[cfg(not(all(feature = "wasm", target_arch = "wasm32", target_os = "unknown")))]
+    fn with_retail_directory(mut self, directory: PathBuf) -> Result<Self> {
+        // The implicit legacy import source follows the installation. Keep
+        // an independently configured profile directory as the first source.
+        if self.paths.legacy_settings_dir == self.paths.ra2_dir {
+            self.paths.legacy_settings_dir = directory.clone();
+        }
+        self.paths.ra2_dir = directory;
+        self.paths.separate_settings_from_assets()?;
+        Ok(self)
     }
 
     pub fn path() -> Option<PathBuf> {

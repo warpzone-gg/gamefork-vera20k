@@ -211,8 +211,14 @@ pub struct RetailOptionsProfile {
     /// `[VERA] TouchControls=`: Android's battles play with the touch
     /// overlay (`app::mobile_hud`) in place of the sidebar and the command
     /// bar. Read as each battle begins (`touch_hud::set_enabled`), so a change
-    /// applies from the next battle. On by default; no other build attaches
-    /// that overlay, so elsewhere it does nothing.
+    /// applies from the next battle. No other build attaches that overlay,
+    /// so elsewhere it does nothing.
+    ///
+    /// *(Warpzone fork)* Off by default, and kept as `[VERA]
+    /// TouchHud=` (Jan, 2026-12-05): the original sidebar with the
+    /// Warpzone touch controls (`warpzone::touch_ui`) is the default, and the
+    /// `TouchControls=yes` the earlier default wrote does not turn the
+    /// overlay back on.
     touch_controls: bool,
     touch_camera_stick: bool,
     pinch_zoom: bool,
@@ -629,7 +635,8 @@ impl Default for RetailOptionsProfile {
             wheel_zoom_smoothness:
                 crate::ui::main_menu_dialogs::options::WHEEL_ZOOM_SMOOTHNESS_DEFAULT,
             scroll_wheel_queue: false,
-            touch_controls: true,
+            // *(Warpzone fork)* the original sidebar by default.
+            touch_controls: false,
             touch_camera_stick: true,
             pinch_zoom: true,
             #[cfg(target_os = "android")]
@@ -992,7 +999,10 @@ impl RetailOptionsProfile {
                     ),
                 );
             self.scroll_wheel_queue = vera.read_bool("ScrollWheelQueue", self.scroll_wheel_queue);
-            self.touch_controls = vera.read_bool("TouchControls", self.touch_controls);
+            self.touch_controls = vera.read_bool(
+                "TouchControls",
+                vera.read_bool("TouchHud", self.touch_controls),
+            );
             self.touch_camera_stick = vera.read_bool("TouchCameraStick", self.touch_camera_stick);
             self.pinch_zoom = vera.read_bool("PinchZoom", self.pinch_zoom);
             #[cfg(target_os = "android")]
@@ -3337,17 +3347,18 @@ ScoreVolume=0.3\nIsScoreShuffle=yes\nSoundLatency=4\nInGameMusic=no\n[VERA]\nZoo
         }
     }
 
-    /// Android's Touch Controls box: on until `VERA.INI` says otherwise, and
-    /// written back when turned off.
+    /// Android's Touch Controls box: off until `VERA.INI` says otherwise
+    /// (`TouchHud=`, Warpzone fork), written back when turned on,
+    /// and the old default's `TouchControls=yes` does not turn it on.
     #[test]
-    fn touch_controls_default_on_and_round_trip() {
+    fn touch_controls_default_off_and_round_trip() {
         let startup = RetailStartupOptions::default();
-        let mut profile = load_snapshot(&startup, b"[VERA]\n").retained_profile;
-        assert!(profile.touch_controls);
-        profile.touch_controls = false;
+        let mut profile = load_snapshot(&startup, b"[VERA]\nTouchControls=yes\n").retained_profile;
+        assert!(!profile.touch_controls);
+        profile.touch_controls = true;
         let written = profile.transform_settings(b"[VERA]\n");
         assert!(
-            !load_snapshot(&startup, &written)
+            load_snapshot(&startup, &written)
                 .retained_profile
                 .touch_controls
         );

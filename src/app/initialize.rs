@@ -345,6 +345,8 @@ impl App {
                             &[("file", &"VERA.INI")],
                         )));
                     }
+                    // *(VERA, Warpzone fork)* Machine display/sound.
+                    crate::app::warpzone::accounts::take_machine_options(&config.paths);
                 }
                 Ok(config)
             });
@@ -367,6 +369,10 @@ impl App {
                 log::warn!(
                     "Could not copy the installed terrain files for the map editor: {error}"
                 );
+            }
+            // *(VERA, Warpzone fork)* Maps from the Warpzone mod archive.
+            if capture_dimensions.is_none() {
+                crate::app::warpzone::mods::install_maps(&maps_dir);
             }
             crate::map::source::set_downloaded_maps_dir(maps_dir);
             // Bot modules (RFC 0001 6j); the folder need not exist.
@@ -475,7 +481,13 @@ impl App {
             game_config
                 .as_ref()
                 .map(|config| config.paths.settings_dir()),
-            options_profile.language(),
+            // *(VERA, Warpzone fork)* No choice in VERA's Options:
+            // the Warpzone launcher's language.
+            options_profile
+                .language()
+                .map(str::to_owned)
+                .or_else(crate::app::warpzone::launcher_language)
+                .as_deref(),
         );
         // The Developer page's String Keys box arms Ctrl+Alt+K; a saved choice
         // still opens on the texts until the hotkey asks for keys.
@@ -654,10 +666,41 @@ impl App {
             use winit::platform::web::WindowAttributesExtWebSys;
             window_attrs = window_attrs.with_canvas(Some(crate::web::canvas()));
         }
+        // *(Warpzone fork)* a splitscreen player's window inside the
+        // one window (`warpzone::split`), which places it.
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
+        let embedded = crate::app::warpzone::split::embed_parent();
+        #[cfg(not(all(unix, not(any(target_os = "macos", target_os = "android")))))]
+        let embedded: Option<(u32, ((i32, i32), (u32, u32)))> = None;
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
+        if let Some((parent, ((x, y), (w, h)))) = embedded {
+            use winit::platform::x11::WindowAttributesExtX11;
+            let k = crate::app::warpzone::split::child_seat().map_or(0, |(k, _)| k);
+            window_attrs = window_attrs
+                .with_embed_parent_window(parent)
+                .with_title(crate::app::warpzone::split::child_title(k))
+                .with_fullscreen(None)
+                .with_maximized(false)
+                .with_decorations(false)
+                .with_resizable(true)
+                .with_min_inner_size(winit::dpi::PhysicalSize::new(1u32, 1u32))
+                .with_position(winit::dpi::PhysicalPosition::new(x, y))
+                .with_inner_size(winit::dpi::PhysicalSize::new(w.max(1), h.max(1)));
+        }
         let window: Option<Arc<Window>> = match host.event_loop() {
             Some(event_loop) => Some(Arc::new(event_loop.create_window(window_attrs)?)),
             None => None,
         };
+        // *(Warpzone fork)* a splitscreen player's tile.
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        let split_seat = crate::app::warpzone::split::child_seat();
+        #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+        let split_seat: Option<(u32, u32)> = None;
+        if let Some(window) = &window
+            && let Some((k, n)) = split_seat.filter(|_| embedded.is_none())
+        {
+            crate::app::warpzone::split::place_window(window, k, n);
+        }
         #[cfg(target_os = "linux")]
         if let (Some(event_loop), Some(window)) = (host.event_loop(), &window) {
             use winit::platform::wayland::ActiveEventLoopExtWayland;
@@ -682,6 +725,7 @@ impl App {
         if let Some(window) = &window
             && !capture
             && !options_profile.full_screen()
+            && split_seat.is_none()
         {
             super::display_target::center_at_launch(window, &displays, options_profile.display());
         }
@@ -780,6 +824,13 @@ impl App {
                 crate::app::system_dialog::report_software_renderer(adapter);
             }
         }
+        // *(Warpzone fork)* a splitscreen tile below 640x480.
+        #[cfg(not(all(feature = "wasm", target_arch = "wasm32", target_os = "unknown")))]
+        let gpu = {
+            let mut gpu = gpu;
+            gpu.set_min_frame(crate::app::warpzone::split::min_frame());
+            gpu
+        };
         let quickplay_allowed = replay_retail_directory.is_none();
         #[cfg(all(feature = "wasm", target_arch = "wasm32", target_os = "unknown"))]
         let pending = (
@@ -1371,6 +1422,7 @@ impl App {
                         scenario_elapsed_clock:
                             crate::app::match_runtime::frame_pacer::ScenarioElapsedClock::new(),
                         ui_modules: None,
+                        skip_ahead: None,
                         cheat_panel: crate::app::cheat_panel::CheatPanelState::new(),
                     },
 

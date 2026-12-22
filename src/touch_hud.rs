@@ -94,6 +94,12 @@ pub enum Command {
         #[serde(default)]
         assign: bool,
     },
+    /// A choice of a cameo's quantity menu (`input::cameo_menu`): `action`
+    /// is `1`, `5`, `10`, `endless`, `hold` or `cancel`.
+    CameoMenu {
+        id: String,
+        action: String,
+    },
     SelectType {
         id: String,
     },

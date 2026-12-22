@@ -489,3 +489,41 @@ fn npatch_passive_scan_refuses_an_invulnerable_candidate() {
         "the curtained enemy is refused under npatch"
     );
 }
+
+/// *(VERA, Warpzone fork)* Fire Only in Sight: a human player's
+/// guarding tank passes over an enemy on a cell the player has not explored,
+/// and takes it once the player sees it. Off, or for the computer's tank, the
+/// shroud gates nothing (retail).
+#[test]
+fn fire_in_sight_refuses_an_enemy_the_player_cannot_see() {
+    let Some(retail) = crate::rules::retail_ini_fixture::retail_battle_rules() else {
+        return;
+    };
+    let rules = &retail.rules;
+    let (mut sim, tank, enemy) = rival_pair(rules, "MTNK", "HTNK");
+    sim.session.set_game_mode(ScenarioGameMode::Skirmish);
+    let player = sim.interner.intern("Americans");
+    sim.fog.mark_visible_for_owner(player, 16, 16);
+    assert_eq!(
+        guard_pick(&mut sim, rules, tank),
+        Some(enemy),
+        "off: retail takes an enemy in the shroud"
+    );
+    sim.session.game_options_mut_for_test().warp.fire_in_sight = true;
+    assert_eq!(
+        guard_pick(&mut sim, rules, tank),
+        None,
+        "on: the player has not explored the enemy's cell"
+    );
+    assert_eq!(
+        guard_pick(&mut sim, rules, enemy),
+        Some(tank),
+        "the computer's tank is not held to sight"
+    );
+    sim.fog.mark_visible_for_owner(player, 18, 16);
+    assert_eq!(
+        guard_pick(&mut sim, rules, tank),
+        Some(enemy),
+        "on: an enemy the player sees is an ordinary candidate"
+    );
+}

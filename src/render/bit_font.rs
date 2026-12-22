@@ -1106,18 +1106,11 @@ impl BitFont {
             .map(Self::missing_glyph_stand_in)
     }
 
-    pub fn from_fnt(
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        batch: &BatchRenderer,
+    /// GAME.FNT as the outline font the text engine draws (and native's
+    /// missing-glyph stand-in). *(Warpzone: also the warp menu's font.)*
+    pub fn outline(
         fnt: &FntFile,
-    ) -> Self {
-        Self::with_fnt(fnt, Some((device, queue, batch)))
-    }
-
-    /// [`Self::from_fnt`]'s font; without `gpu` it only measures and lays
-    /// out, for tests.
-    fn with_fnt(fnt: &FntFile, gpu: Option<(&wgpu::Device, &wgpu::Queue, &BatchRenderer)>) -> Self {
+    ) -> (crate::render::text_engine::fnt_font::FntFont, Option<FntGlyph>, u32) {
         let missing = Self::missing_glyph_record(fnt);
         let baseline_row = fnt
             .glyph(u16::from(b'H'))
@@ -1141,6 +1134,22 @@ impl BitFont {
             baseline_row,
             missing.as_ref(),
         );
+        (outline, missing, baseline_row)
+    }
+
+    pub fn from_fnt(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        batch: &BatchRenderer,
+        fnt: &FntFile,
+    ) -> Self {
+        Self::with_fnt(fnt, Some((device, queue, batch)))
+    }
+
+    /// [`Self::from_fnt`]'s font; without `gpu` it only measures and lays
+    /// out, for tests.
+    fn with_fnt(fnt: &FntFile, gpu: Option<(&wgpu::Device, &wgpu::Queue, &BatchRenderer)>) -> Self {
+        let (outline, missing, baseline_row) = Self::outline(fnt);
         let mut engine = TextEngine::new(gpu);
         let glyph_ids = outline.glyph_ids.clone();
         engine.set_original_font(outline);

@@ -407,6 +407,21 @@ impl SpawnRequest {
         // names as UTF-8. Retail IniFile::from_bytes instead widens bytes.
         let text = crate::util::file_system::read_to_string(path)
             .with_context(|| format!("cannot read spawn launch file {}", path.display()))?;
+        // *(VERA, Warpzone fork)* A Warpzone launcher lobby file
+        // names a map of the player's own game folder instead of writing one
+        // beside it; `cncnet::start_spawn_session` resolves it.
+        let warpzone = super::warpzone_spawn::is_warpzone(&text);
+        if warpzone {
+            super::warpzone_spawn::remember_launch(&text);
+        }
+        let text = if warpzone {
+            let converted = super::warpzone_spawn::to_cncnet(&text)
+                .with_context(|| format!("invalid Warpzone launch file {}", path.display()))?;
+            crate::app::warpzone_hooks::remember_lobby(&text, &converted);
+            converted
+        } else {
+            text
+        };
         // The browser's in-memory paths are rooted already, and
         // `std::path::absolute` is unsupported on wasm32-unknown-unknown
         // (where `is_absolute` also requires a Windows-style prefix).
@@ -436,6 +451,7 @@ impl SpawnRequest {
             relay.room = Some(room);
         }
         match &mut request.game {
+            SpawnGame::Skirmish(_) | SpawnGame::Network(_) if warpzone => {}
             SpawnGame::Skirmish(session) => resolve_client_map(directory, session, None)?,
             SpawnGame::Network(network) => {
                 let room_map = match &network.transport {
@@ -858,7 +874,10 @@ fn skirmish(
     let mut rows = Vec::new();
     // VERA shared control: in a mode with shared starts, humans who write one
     // start share its House (`humans_with_house_leaders`).
-    let shared_starts = mode.class.policy().shared_start_positions;
+    // *(VERA, Warpzone archon)* `VeraShareStarts=Yes`: humans may name the
+    // same start in any mode, and so share one House.
+    let shared_starts = mode.class.policy().shared_start_positions
+        || (multiplayer && boolean(settings, "VeraShareStarts", false)?);
     let mut held_starts = [None; SKIRMISH_MAX_SLOT_COUNT];
     let mut humans: Vec<Option<SkirmishHumanSlot>> = vec![None; player_count];
     let mut names = std::collections::BTreeSet::new();
@@ -1065,8 +1084,41 @@ fn skirmish(
             .into(),
         ),
         extra_upgrade_crates: boolean(settings, "ExtraUpgradeCrates", false)?,
+        // VERA's Promotion Upgrades: the factor in percent (150 is 1.5x).
+        promotion_upgrades: crate::sim::game_options::admitted_promotion_upgrades(
+            ranged(settings, "PromotionUpgrades", 0, 0, 500)?.into(),
+        ),
         ally_change_allowed: boolean(settings, "AlliesAllowed", false)?,
         bans: Default::default(),
+        // VERA (Warpzone launch files): the CnCNet client's map-code options
+        // as `|`-separated INIs under `INI/Game Options/` (the client itself
+        // merges them into spawnmap.ini and writes no such key).
+        map_code: settings
+            .read_string("VeraMapCode", "", 1024)
+            .split('|')
+            .map(str::trim)
+            .filter(|f| !f.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        // VERA (Warpzone launch files): `VeraDeparted=` names who keeps a
+        // dropped player's House (`HouseControl::departed_by_name`, with
+        // `VeraAILevel=`); absent, gamemd's own: the House goes.
+        // VERA (Warpzone launch files): the setup's extra rules.
+        warp_rules: crate::sim::game_options::WarpRules::from_text(
+            &settings.read_string("VeraRules", "", 256),
+        ),
+        departed: {
+            let departed = settings.read_string("VeraDeparted", "", 64);
+            (!departed.is_empty())
+                .then(|| {
+                    crate::sim::house_control::departed_by_name(
+                        &departed,
+                        &settings.read_string("VeraAILevel", "", 64),
+                    )
+                })
+                .flatten()
+                .map(crate::sim::house_control::HouseControl::encode)
+        },
         teams: None,
         auto_balance: false,
         queue: Vec::new(),

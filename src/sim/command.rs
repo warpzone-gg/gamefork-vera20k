@@ -664,6 +664,22 @@ pub fn event_body_len(opcode: u8) -> Option<u8> {
         VERA_CYCLE_PRODUCER_OPCODE => Some(VERA_CYCLE_PRODUCER_PAYLOAD_LEN),
         TARGET_HOUSE_OPCODE => Some(TARGET_HOUSE_PAYLOAD_LEN),
         VERA_MODULE_MESSAGE_OPCODE => Some(VERA_MODULE_MESSAGE_PAYLOAD_LEN),
+        // *(VERA, Warpzone fork)* match rules and house control.
+        crate::sim::match_rules::VERA_MATCH_RULE_OPCODE => {
+            Some(crate::sim::match_rules::VERA_MATCH_RULE_PAYLOAD_LEN)
+        }
+        crate::sim::match_rules::VERA_MATCH_FILE_OPCODE => {
+            Some(crate::sim::match_rules::VERA_MATCH_FILE_PAYLOAD_LEN)
+        }
+        crate::sim::match_rules::VERA_ATTACK_MOVE_BUILDINGS_OPCODE => {
+            Some(crate::sim::match_rules::VERA_ATTACK_MOVE_BUILDINGS_PAYLOAD_LEN)
+        }
+        crate::sim::control_types::VERA_ADD_HOUSE_OPCODE => {
+            Some(crate::sim::control_types::VERA_ADD_HOUSE_PAYLOAD_LEN)
+        }
+        crate::sim::control_types::VERA_HOUSE_CONTROL_OPCODE => {
+            Some(crate::sim::control_types::VERA_HOUSE_CONTROL_PAYLOAD_LEN)
+        }
         VERA_SILO_SUPER_OPCODE => Some(VERA_SILO_SUPER_PAYLOAD_LEN),
         // Ares 3.0 1006A130: TrenchRedirectClick (0x60) carries 10 bytes. Only
         // a game Ares plays in raises one (`context_order`'s trench Enter).
@@ -2130,6 +2146,44 @@ pub enum Command {
         mutation: SelectionMutation,
         planning: bool,
     },
+    // *(Warpzone fork)* appended after upstream's last, so
+    // upstream's saved variant tags keep their places
+    // (`snapshot::migration::history`).
+    /// VERA house control (`sim::house_control`): House `house` (index) is
+    /// handed to `control`; with `Players`, `sender` (>= 0) takes it.
+    SetHouseControl {
+        house: u8,
+        control: crate::sim::control_types::HouseControl,
+        sender: i8,
+    },
+    /// VERA house control: a new House of Country `country` joins the
+    /// running match (`Simulation::add_house`), allied with House `ally`
+    /// (index; -1 for none) and handed to `control`.
+    AddHouse {
+        country: u16,
+        ally: i8,
+        control: crate::sim::control_types::HouseControl,
+        sender: i8,
+    },
+    /// VERA match rules (`sim::match_rules`): a setup option changes.
+    SetMatchRule {
+        rule: crate::sim::match_rules::MatchRule,
+        value: u8,
+    },
+    /// VERA match files (`sim::match_rules`): every peer saves, loads or
+    /// changes the map after this frame.
+    MatchFile {
+        action: crate::sim::match_rules::MatchFileAction,
+        id: u64,
+        text: String,
+    },
+    /// *(VERA, Warpzone fork)* The sender's all-buildings mode: with
+    /// `on`, its attack-movers and standing units also take every enemy
+    /// building in reach (`HouseState::attack_move_buildings`). Appended last
+    /// for the saved tags.
+    SetAttackMoveBuildings {
+        on: bool,
+    },
 }
 
 /// A local selection clears first, removes individual members, then
@@ -2233,7 +2287,12 @@ impl Command {
             | Self::SetLatencyFudge { .. }
             | Self::SynchronizedRecord { .. }
             | Self::AssignControlGroup { .. }
-            | Self::ModuleMessage { .. } => [None, None],
+            | Self::ModuleMessage { .. }
+            | Self::SetHouseControl { .. }
+            | Self::AddHouse { .. }
+            | Self::SetMatchRule { .. }
+            | Self::SetAttackMoveBuildings { .. }
+            | Self::MatchFile { .. } => [None, None],
         };
         ids.into_iter().flatten()
     }
@@ -2283,6 +2342,11 @@ impl Command {
             | Self::Scatter { .. }
             | Self::TogglePrimaryFactory { .. }
             | Self::CycleProducerFocus { .. }
+            | Self::SetHouseControl { .. }
+            | Self::AddHouse { .. }
+            | Self::SetMatchRule { .. }
+            | Self::SetAttackMoveBuildings { .. }
+            | Self::MatchFile { .. }
             | Self::Cheer
             | Self::MegaMission { .. }
             | Self::Destruct

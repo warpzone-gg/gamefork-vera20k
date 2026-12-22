@@ -245,6 +245,12 @@ fn raw_ini_walks_have_pinned_production_callers() {
                 ("asset_tools/verb_ini.rs", 1),
                 // A random map export copies its sections as stored.
                 ("map/map_export.rs", 1),
+                // *(Warpzone fork)* a custom AI file's sections
+                // copied with their scripting tagged.
+                ("map/map_code.rs", 1),
+                // *(Warpzone fork)* VERA.INI's machine sections
+                // copied into an account's settings.
+                ("app/warpzone/accounts.rs", 1),
                 // `[Colors]` entries copied into the processed registry.
                 ("rules/native_processing/pass_processor.rs", 1),
                 // Phobos `[AITargetTypes]`: each key is a type name whose

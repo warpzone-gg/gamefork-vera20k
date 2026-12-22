@@ -188,6 +188,11 @@ impl Simulation {
                 replaying_recorded_commands: self.replaying_recorded_commands,
                 trigger_runtime: TriggerRuntime::detached(),
                 ext_modules: self.ext_modules.clone(),
+                // *(Warpzone fork)* the bots' markers and status
+                // lines draw from the picture; the profile reads its window.
+                bot_profile: self.bot_profile.clone(),
+                house_bots: self.house_bots.clone(),
+                match_file_requests: Vec::new(),
             })
         };
 

@@ -173,6 +173,40 @@ pub struct PersonalityDef {
     pub trigger_weight_percent: BTreeMap<String, u16>,
     /// Ordered feedback entries (the optional clip layer).
     pub feedback: Vec<FeedbackEntry>,
+    /// *(Warpzone fork)* `TriggerTag=`: the custom AI profile this
+    /// House plays (`map::map_code::tag_ai_profile` suffixes its triggers
+    /// `~<tag>`). Triggers of another profile leave the draw; with
+    /// `TriggerTagOnly=yes` (the profile's `IgnoreGlobalAITriggers`) the
+    /// untagged ones too.
+    pub trigger_tag: Option<String>,
+    pub trigger_tag_only: bool,
+    /// *(Warpzone fork)* the profile's own `[General]` difficulty
+    /// rows for this House, in place of the shared ones.
+    pub general: PersonalGeneral,
+}
+
+/// *(Warpzone fork)* The `[General]` difficulty rows an AI profile
+/// keeps for its own Houses ([`house_row`]); the base plan's counts
+/// (AIExtraRefineries, *BaseDefenseCounts) stay shared.
+pub const PERSONAL_ROWS: [&str; 7] = [
+    "TeamDelays",
+    "AIVirtualPurifiers",
+    "MinimumAIDefensiveTeams",
+    "MaximumAIDefensiveTeams",
+    "MultiplayerAICM",
+    "TotalAITeamCap",
+    "AISlaveMinerNumber",
+];
+
+/// *(Warpzone fork)* A profile's `[General]` difficulty rows, read
+/// under the same keys ([`PERSONAL_ROWS`]) from its personality section.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PersonalGeneral(pub BTreeMap<&'static str, Vec<i32>>);
+
+impl PersonalGeneral {
+    pub fn row(&self, key: &str) -> Option<&Vec<i32>> {
+        self.0.get(key)
+    }
 }
 
 impl Default for PersonalityDef {
@@ -188,6 +222,9 @@ impl Default for PersonalityDef {
             deny: BTreeSet::new(),
             trigger_weight_percent: BTreeMap::new(),
             feedback: Vec::new(),
+            trigger_tag: None,
+            trigger_tag_only: false,
+            general: PersonalGeneral::default(),
         }
     }
 }
@@ -213,6 +250,13 @@ impl PersonalityDef {
 
     /// Whether this personality suppresses `trigger_id` outright.
     pub fn denies(&self, trigger_id: &str) -> bool {
+        if let Some(tag) = &self.trigger_tag {
+            match trigger_id.trim().rsplit_once('~') {
+                Some((_, other)) if !other.eq_ignore_ascii_case(tag) => return true,
+                None if self.trigger_tag_only => return true,
+                _ => {}
+            }
+        }
         !self.deny.is_empty() && self.deny.contains(&trigger_id.to_ascii_uppercase())
     }
 
@@ -443,7 +487,7 @@ pub(crate) fn parse_commander_feedback(ini: &IniFile) -> CommanderFeedbackRules 
 /// owns it so the stored-ID projection stays in one place. Nothing here needs
 /// the finished `RuleSet`: eligibility is a string comparison against the
 /// house's own `[Countries]` key.
-pub(crate) fn parse_personalities(ini: &IniFile, ids: &[String]) -> PersonalityCatalog {
+pub fn parse_personalities(ini: &IniFile, ids: &[String]) -> PersonalityCatalog {
     let mut catalog = PersonalityCatalog::default();
     for id in ids {
         let Some(section) = ini.section(id) else {
@@ -581,6 +625,14 @@ fn parse_personality_def(id: &str, section: &IniSection) -> PersonalityDef {
         deny,
         trigger_weight_percent,
         feedback: parse_feedback_entries(id, section),
+        trigger_tag: section.read_name("TriggerTag", 64).map(str::to_owned),
+        trigger_tag_only: section.read_bool("TriggerTagOnly", false),
+        general: PersonalGeneral(
+            PERSONAL_ROWS
+                .iter()
+                .filter_map(|&key| Some((key, section.read_int_list(key)?)))
+                .collect(),
+        ),
     }
 }
 
@@ -623,7 +675,10 @@ pub fn personality_for_house(
     }
     match catalog.index_of_name(requested) {
         Some(index) => {
-            if catalog.get(index).is_some_and(|definition| definition.admits(country)) {
+            if catalog
+                .get(index)
+                .is_some_and(|definition| definition.admits(country))
+            {
                 return Some(index);
             }
             // `STANDARD` has no `Country=`, so `admits` accepts it everywhere

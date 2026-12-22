@@ -16,6 +16,7 @@ fn main() {
     test_group_cfgs::emit();
     multiplayer_build_identity();
     source_location();
+    warpzone_release();
 
     // Build scripts run on the host; inspect Cargo's target for cross-builds.
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").expect("Cargo sets target OS");
@@ -132,6 +133,19 @@ fn source_location() {
     };
     println!("cargo::rustc-env=VERA20K_SOURCE={source}");
     println!("cargo::rustc-env=VERA20K_BUILD_COMMIT={commit}");
+}
+
+/// *(Warpzone fork)* `VERA_STAMP_VERSION`, the version the main
+/// menu and the status screen name (`app::BUILD_STAMP`): a Warpzone
+/// release's own (`VERA_WZ_VERSION=0.4.3-wz.38`, set by its build), so a
+/// player sees which release runs, else the package version.
+fn warpzone_release() {
+    println!("cargo::rerun-if-env-changed=VERA_WZ_VERSION");
+    let version = std::env::var("VERA_WZ_VERSION")
+        .ok()
+        .filter(|version| !version.trim().is_empty())
+        .unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").expect("Cargo sets the version"));
+    println!("cargo::rustc-env=VERA_STAMP_VERSION={}", version.trim());
 }
 
 /// The game's icon and version details, which Explorer, the Start menu and

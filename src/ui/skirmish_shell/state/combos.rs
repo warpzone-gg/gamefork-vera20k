@@ -122,13 +122,8 @@ pub fn combo_items(
 ) -> Vec<SkirmishComboItem> {
     match id {
         // VERA: then each bot of the Bots folder (RFC 0001 6j).
-        SkirmishComboId::AiType(_) => [
-            SkirmishAiRowType::None,
-            SkirmishAiRowType::Easy,
-            SkirmishAiRowType::Normal,
-            SkirmishAiRowType::Hard,
-            SkirmishAiRowType::Vera,
-        ]
+        // *(Warpzone fork)* then VERA's own AIs and bots.
+        SkirmishComboId::AiType(_) => SkirmishAiRowType::ALL
         .into_iter()
         .chain(state.bots.row_types())
         .map(SkirmishComboItem::AiType)

@@ -699,6 +699,8 @@ fn open_skirmish_game_options(
         skirmish_cheats: options_profile.skirmish_cheats(),
         building_production_queue: options_profile.building_production_queue(),
         auto_repair: options_profile.auto_repair(),
+        // *(Warpzone fork)* kept with the setup's warp rules.
+        fire_in_sight: crate::app::warpzone_hooks::fire_in_sight(),
         session: *skirmish_shell.session(),
         short_game: skirmish_shell.short_game(),
     };
@@ -745,6 +747,11 @@ pub fn close_skirmish_game_options(
     let before_settings = settings.clone();
     let before_session = *skirmish_shell.session();
     let rules = open.rules;
+    // *(Warpzone fork)* Fire Only in Sight lives in the setup's
+    // warp rules, which a Skirmish start plays (`skirmish_options::apply`).
+    if crate::app::warpzone_hooks::fire_in_sight() != rules.fire_in_sight {
+        crate::app::warpzone_hooks::set_fire_in_sight(rules.fire_in_sight);
+    }
     skirmish_shell.set_session(rules.session);
     skirmish_shell.set_short_game(rules.short_game);
     let shared_rules_changed = (
@@ -954,7 +961,10 @@ pub fn start_game_from_shell(
             shell_rules.rules(),
         ),
     ) {
-        Ok(raw_session) => {
+        Ok(mut raw_session) => {
+            // VERA (Warpzone fork): the setup's rules beside the
+            // page's checkboxes (shared with the warp menu's Change mode page).
+            crate::app::warpzone_hooks::skirmish_apply(&mut raw_session.options);
             match runtime.close_shell_transaction(
                 skirmish_shell,
                 maps.catalog().shell_maps(),

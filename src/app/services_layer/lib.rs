@@ -47,6 +47,7 @@ use vera20k_rules::{assets, test_fixture};
 pub mod app {
     // Leaf and match modules re-exported at their exact `crate::app::...` paths.
     pub use vera20k_app_leaf::app::{
+        warpzone_hooks,
         PlatformState, audio_runtime, config, diagnostics, external_launch, lobby_http,
         mod_additions, mod_files, mods, persistence, process_assets, recent_replays, rules_parts,
         session_types, shell_route, strings, types, web_link,
@@ -60,8 +61,13 @@ pub mod app {
         pub use vera20k_app_leaf::app::frontend::*;
 
         pub mod spawn_ini;
+        pub mod warpzone_spawn;
     }
 
+    /// *(Warpzone fork)* the CnCNet client's map-code options.
+    pub mod warpzone {
+        pub mod map_code;
+    }
     pub mod lan_service;
     pub mod services_protocol;
 

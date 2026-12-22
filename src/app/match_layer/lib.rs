@@ -61,6 +61,7 @@ mod web {
 pub mod app {
     // Leaf modules re-exported at their exact `crate::app::...` paths.
     pub use vera20k_app_leaf::app::{
+        warpzone_hooks,
         PlatformState, audio_runtime, config, diagnostics, frontend, mod_additions, mod_files,
         mods, persistence, process_assets, recent_replays, scenario_catalog, session_types,
         strings, types,

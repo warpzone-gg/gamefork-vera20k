@@ -18,53 +18,18 @@ use crate::sim::timer::CdTimer;
 use crate::util::native_x87::{NativeF32Bits, NativeF64Bits};
 use vera20k_sim_world::sim::snapshot::retired_driver::{Discarded, SavedDriverPolicy};
 
-/// Native per-house AI difficulty index stored by `HouseClass`.
-///
-/// The discriminants are part of the gameplay contract: stock
-/// `AIVirtualPurifiers=4,2,0` is indexed directly in Hard/Normal/Easy order.
-#[repr(i32)]
-#[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    PartialOrd,
-    Ord,
-    Hash,
-    serde::Serialize,
-    serde::Deserialize,
-    Default,
-)]
-pub enum HouseDifficulty {
-    Hard = 0,
-    #[default]
-    Normal = 1,
-    Easy = 2,
-}
-
-impl HouseDifficulty {
-    /// Convert a native HouseClass difficulty value without accepting drifted
-    /// or out-of-range values.
-    pub const fn from_native(value: i32) -> Option<Self> {
-        match value {
-            0 => Some(Self::Hard),
-            1 => Some(Self::Normal),
-            2 => Some(Self::Easy),
-            _ => None,
-        }
-    }
-
-    /// Exact index into native hardest-first difficulty-control tables.
-    pub const fn table_index(self) -> usize {
-        self as usize
-    }
-}
+// Native per-house AI difficulty index stored by `HouseClass`; *(private
+// Warpzone branch)* defined in `control_types`, below the command vocabulary.
+pub use crate::sim::control_types::HouseDifficulty;
 
 /// House4F54A0's seven scalar doubles (+188..+1B8) and two delays
 /// (+1C0/+1C8). SetDifficulty4F6EC0 is their one subsequent writer.
-/// Only Firepower, ROF and RepairDelay have reached live scalar readers;
-/// category speed/armor/cost/build-time getters read independent country data.
+/// Only Firepower (6FDBCD, 6FE33D), ROF (6FD0C5) and RepairDelay (450727)
+/// have live readers. GroundSpeed/AirSpeed/Armor/Cost/BuildTime/BuildDelay
+/// (+190..+1B8, +1C8) are only written (4F54A0, 4F6EC0) and folded into the
+/// house CRC (502Dxx); a whole-.text sweep finds no other load, and the rules
+/// difficulty table is read only by 4F6EC0. Category speed/armor/cost/
+/// build-time getters read independent country data, as in gamemd.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct HouseDifficultyBiases {
     firepower: NativeF64Bits,
@@ -454,8 +419,10 @@ pub struct HouseAiActivationLatches {
 /// (`0x004F5855..0x004F586D`); `BuildingClass::Infiltrate @ 0x004571E0` is
 /// their only writer (operand census of each offset, 2026-10-12) and never
 /// clears one.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-struct SpyGains {
+#[derive(
+    Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize,
+)]
+pub struct SpyGains {
     /// `+0x2BC`: the third side's technology, read by CanBuild for
     /// `RequiresStolenThirdTech=` (`0x004F79DA`).
     third_tech: bool,
@@ -1069,6 +1036,13 @@ pub struct HouseState {
     /// The resolved boolean of the mode above; mode 2 stores its draw.
     #[serde(default)]
     force_only_target_house_enemy: bool,
+    /// *(VERA, Warpzone fork)* The player's all-buildings mode
+    /// (`Command::SetAttackMoveBuildings`): its attack-movers and its units
+    /// standing on Guard or Area Guard also take every enemy building in
+    /// reach, not only the armed, threatening ones a human player's units
+    /// auto-target (`greatest_threat`'s G24 gate).
+    #[serde(default)]
+    attack_move_buildings: bool,
 }
 
 /// The super weapon targeting state a House keeps: where its nuclear missile flies
@@ -1303,6 +1277,16 @@ impl HouseState {
     /// the local source node only; Read_Scenario_INI reads `PlayerControl=`.
     pub(crate) fn assign_player_control(&mut self, controlled: bool) {
         self.player_control = controlled;
+    }
+
+    /// VERA house control (`sim::house_control`): a House handed to players,
+    /// nobody or a bot is human (`+0x1EC`); one handed to the computer is not.
+    pub(crate) fn make_human(&mut self) {
+        self.is_human = true;
+    }
+
+    pub(crate) fn make_computer(&mut self) {
+        self.is_human = false;
     }
 
     /// `68AD0C/68AD18`: the campaign's selected House becomes human
@@ -1739,12 +1723,14 @@ impl HouseState {
         use crate::rules::personality::{NEUTRAL_WEIGHT_PERCENT, scale_team_delay};
         self.team_creation
             .set_trigger_ratio(definition.trigger_ratio);
-        if definition.team_delay_percent == NEUTRAL_WEIGHT_PERCENT {
+        let own_row = definition.general.row("TeamDelays").map(Vec::as_slice);
+        if definition.team_delay_percent == NEUTRAL_WEIGHT_PERCENT && own_row.is_none() {
             return;
         }
         // Only the difficulty row is scaled; the house's team phase stays as
         // the per-house offset, or every house would restart on one frame.
-        let delay = self.difficulty_value(self.ai_rules(rules).team_delays());
+        // *(Warpzone fork)* an AI profile's own row first.
+        let delay = self.difficulty_value(own_row.unwrap_or(self.ai_rules(rules).team_delays()));
         let delay = scale_team_delay(delay, definition.team_delay_percent)
             .wrapping_add(Self::team_phase(&rules.general, array_index));
         self.team_creation.restart(frame, delay);
@@ -1826,6 +1812,18 @@ impl HouseState {
 
     pub(crate) fn commander_uses_player_rules(&self, policy: RulePolicy) -> bool {
         policy.vera_commander_player_rules() && self.plays_commander()
+    }
+
+    /// *(VERA, Warpzone fork)* Whether this player's attack-movers
+    /// and standing units take every enemy building in reach.
+    pub fn attack_move_buildings(&self) -> bool {
+        self.attack_move_buildings
+    }
+
+    /// *(VERA, Warpzone fork)* Set by
+    /// `Command::SetAttackMoveBuildings`.
+    pub fn set_attack_move_buildings(&mut self, on: bool) {
+        self.attack_move_buildings = on;
     }
 
     /// Whether a launch's bot seat (RFC 0001 6j) plays this house, also
@@ -2775,6 +2773,26 @@ impl HouseState {
         self.request_tech_recheck();
     }
 
+    /// What this house gained by infiltration (`+0x2BC..+0x2C0`).
+    pub fn spy_gains(&self) -> SpyGains {
+        self.spy_gains
+    }
+
+    /// *(VERA, Warpzone map carry)* The gains a house had on the old map
+    /// join its own, then House+1FC requests the tech/sidebar pass.
+    pub(crate) fn carry_spy_gains(&mut self, gains: SpyGains) {
+        let own = &mut self.spy_gains;
+        own.third_tech |= gains.third_tech;
+        own.soviet_tech |= gains.soviet_tech;
+        own.allied_tech |= gains.allied_tech;
+        own.veteran_infantry |= gains.veteran_infantry;
+        own.veteran_units |= gains.veteran_units;
+        own.naval_veterancy |= gains.naval_veterancy;
+        own.aircraft_veterancy |= gains.aircraft_veterancy;
+        own.building_veterancy |= gains.building_veterancy;
+        self.request_tech_recheck();
+    }
+
     /// The veterancy arms of Ares' infiltration (`10012000`): set each
     /// granted byte, then House+1FC once any was. Answers whether any was.
     pub(crate) fn grant_ares_spy_veterancy(&mut self, gains: AresSpyVeterancy) -> bool {
@@ -3627,6 +3645,7 @@ impl HouseState {
             enemy_house: None,
             force_only_target_house_enemy_mode: None,
             force_only_target_house_enemy: false,
+            attack_move_buildings: false,
             waypoint_edge: 0,
             stats: MatchStatistics::default(),
             building_capture_notified: false,
@@ -3719,12 +3738,10 @@ pub struct MatchStatistics {
 mod statistics_tests;
 
 impl MatchStatistics {
-    #[cfg(any(test, feature = "test-support"))]
     pub const fn units_killed(&self) -> u32 {
         self.units_killed
     }
 
-    #[cfg(test)]
     pub const fn buildings_killed(&self) -> u32 {
         self.buildings_killed
     }
@@ -4573,6 +4590,49 @@ mod difficulty_tests {
 }
 
 #[cfg(all(test, tests_sim_h_o))]
+mod difficulty_reader_tests {
+    use super::{HouseDifficulty, HouseState};
+
+    /// gamemd stores the row's GroundSpeed/AirSpeed/Armor/Cost/BuildTime/
+    /// BuildDelay (House `+0x190..+0x1B8`, `+0x1C8`) without a reader: only
+    /// `SetDifficulty @ 0x004F6EC0`, the constructor and the CRC load them,
+    /// while Firepower (`0x006FDBCD`), ROF (`0x006FD0C5`) and RepairDelay
+    /// (`0x00450727`) are read. A hardest-row computer's prices, build-time
+    /// and speed inputs therefore stay its country's; its ROF bias does not.
+    #[test]
+    fn only_firepower_rof_and_repair_delay_leave_the_house() {
+        let mut general = crate::rules::ruleset::GeneralRules::default();
+        let mut hard_row = general.difficulty_rows[HouseDifficulty::Hard.table_index()];
+        hard_row.ground_speed = 1.5;
+        hard_row.air_speed = 1.5;
+        hard_row.armor = 2.0;
+        hard_row.cost = 0.5;
+        hard_row.build_time = 0.5;
+        hard_row.rof = 0.5;
+        hard_row.firepower = 1.5;
+        general.difficulty_rows[HouseDifficulty::Hard.table_index()] = hard_row;
+        general.game_speed_bias = 1.0;
+        general.team_delays = vec![11, 22, 33];
+        let house = |difficulty| {
+            let mut house = HouseState::new(Default::default(), 0, None, false, 0, 10);
+            house.set_difficulty(
+                difficulty,
+                &general,
+                Default::default(),
+                crate::sim::scenario_session::ScenarioGameMode::Skirmish.stock_rule_policy(None),
+                0,
+                100,
+            );
+            house
+        };
+        let (hard, normal) = (house(HouseDifficulty::Hard), house(HouseDifficulty::Normal));
+        assert_eq!(hard.cost_factors(), normal.cost_factors());
+        assert_ne!(hard.rof_bias(), normal.rof_bias());
+        assert_ne!(hard.firepower_bias(), normal.firepower_bias());
+    }
+}
+
+#[cfg(all(test, tests_sim_h_o))]
 mod multiplay_passive_tests {
     use super::resolve_multiplay_passive;
     use crate::rules::ini_parser::IniFile;
@@ -4711,6 +4771,21 @@ mod produced_total_tests {
             2
         );
     }
+}
+
+/// *(Warpzone fork)* `house`'s value of a `[General]` difficulty
+/// row: its AI profile's own row (`rules::personality::PersonalGeneral`), else the shared one.
+pub fn house_row(
+    rules: &crate::rules::ruleset::RuleSet,
+    house: &crate::sim::house_state::HouseState,
+    key: &str,
+    shared: &[i32],
+) -> i32 {
+    let own = house
+        .personality()
+        .and_then(|index| rules.personalities().get(index))
+        .and_then(|definition| definition.general.row(key));
+    house.difficulty_value(own.map_or(shared, Vec::as_slice))
 }
 
 #[cfg(any(test, feature = "test-support"))]

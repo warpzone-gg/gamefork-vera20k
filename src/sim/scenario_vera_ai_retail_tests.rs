@@ -30,6 +30,7 @@ fn seat(rules: &RuleSet, name: &str, human: bool, original_ai: bool) -> Normaliz
             HouseDifficulty::Hard
         },
         commander: None,
+        bot: None,
         ai_profile: if human || original_ai {
             AiProfile::Original
         } else {

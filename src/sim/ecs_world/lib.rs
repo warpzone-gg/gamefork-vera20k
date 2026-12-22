@@ -75,6 +75,10 @@ pub mod sim {
     pub mod cell_rect_state;
     pub mod cloak_disguise_state;
     pub mod command;
+    /// *(Warpzone fork)* VERA's house control and bot kinds.
+    pub mod control_types;
+    /// *(Warpzone fork)* VERA's match rules and match files.
+    pub mod match_rules;
     pub mod command_queue;
     pub mod components;
     pub mod credit_income_state;

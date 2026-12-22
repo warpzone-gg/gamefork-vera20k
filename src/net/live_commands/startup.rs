@@ -120,6 +120,39 @@ impl StartupAgreement {
         })
     }
 
+    /// *(Warpzone fork)* The agreement of the same match restarted
+    /// from a save every peer holds: only the Houses still `present`, and no
+    /// world hash (the worlds are the save's, not fresh ones). Build, rules
+    /// and file digests stay this agreement's.
+    pub(super) fn resumed(&self, present: &[i8]) -> Result<Self, StartupError> {
+        let houses: Vec<(u8, i8)> = self
+            .houses
+            .iter()
+            .filter(|(row, house)| self.active & (1 << row) != 0 && present.contains(house))
+            .copied()
+            .collect();
+        let rows: Vec<u8> = houses.iter().map(|(row, _)| *row).collect();
+        let mut resumed = Self::new(
+            houses,
+            rows,
+            self.seed,
+            self.max_ahead,
+            self.fps,
+            NonZeroU32::new(u32::from(self.send_rate)).ok_or(StartupError::InvalidAdmission)?,
+            0,
+            self.files,
+            "",
+            "",
+        )?;
+        resumed.build = self.build;
+        resumed.rules = self.rules;
+        Ok(resumed)
+    }
+
+    pub(super) fn send_rate(&self) -> u8 {
+        self.send_rate
+    }
+
     pub(super) fn original_houses(&self) -> usize {
         self.houses.len()
     }
@@ -270,6 +303,12 @@ impl StartupHandshake {
             ready: 1u32 << local_row,
             phase: Phase::Pending,
         })
+    }
+
+    /// *(Warpzone fork)* The admission a restarted match resumes
+    /// from (`LiveCommandSession::restarted_at`).
+    pub(super) fn agreement(&self) -> &StartupAgreement {
+        &self.agreement
     }
 
     pub(super) fn pending(&self) -> bool {

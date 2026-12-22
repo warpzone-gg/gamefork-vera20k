@@ -1215,6 +1215,25 @@ pub(super) fn prepare_scenario_rules(
 }
 
 impl MapLoadInitial {
+    /// *(VERA, Warpzone fork)* The CnCNet client's map-code INIs
+    /// merged over the loaded map (`app::warpzone::map_code`), before any
+    /// scenario reader sees it.
+    pub(crate) fn apply_map_code(
+        &mut self,
+        patches: &[crate::rules::ini_parser::IniFile],
+    ) -> Result<()> {
+        if patches.is_empty() {
+            return Ok(());
+        }
+        log::info!(
+            "Map code: {} CnCNet option INI(s) merged over the map",
+            patches.len()
+        );
+        let ini = crate::app::warpzone::map_code::merged(&self.map_data.ini, patches);
+        self.map_data = MapFile::from_ini(ini)?;
+        Ok(())
+    }
+
     pub(super) fn has_generated_rules(&self) -> bool {
         self.generated_rules.is_some()
     }

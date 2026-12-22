@@ -15,7 +15,7 @@ pub use vera20k_app_input::app::input::{android_back, android_mouse, android_sty
 pub(crate) use vera20k_app_input::app::input::touch;
 
 pub(crate) use vera20k_app_input::app::input::{
-    ares_cursor, auto_repair, beacon, build_repeat, camera, campaign_input, chat, commands,
+    ares_cursor, cameo_menu_kinds, auto_repair, beacon, build_repeat, camera, campaign_input, chat, commands,
     context_order, cursor, dispatch, entity_pick, ferry, guard_zone, hardware_cursor, messages,
     per_factory, planning_mode, power_mode, primary_rotation, radar, smart_command, state, taunt,
 };
@@ -37,6 +37,8 @@ pub(crate) use vera20k_app_online::app::input::{coop_score, multiplayer_setup};
 
 // Entry-layer input modules
 pub(crate) mod ime;
+/// *(Warpzone fork)* the cameo quantity menu (build 1/5/10, endless, hold, cancel).
+pub(crate) mod cameo_menu;
 pub(crate) mod precedence;
 
 // Host integration tests combining `vera20k-app-input` with root `presentation` / `persistence`

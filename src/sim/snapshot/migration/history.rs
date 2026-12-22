@@ -1136,6 +1136,81 @@ const HISTORY: &[Writer] = &[
         after: &[0x89D3_E5C3],
         adds: &[Variant("Command", "SelectGesture")],
     },
+    // *(Warpzone fork)* The fork's writers. The upstream PR
+    // branch's Promotion Upgrades (the frozen `main-02a98fc80`): the match
+    // option and each object's progress past elite.
+    Writer {
+        layout: 0xCB4F_1665,
+        after: &[0xCC5E_136F],
+        adds: &[
+            Fields("GameOptions", &["promotion_upgrades"]),
+            Fields("CrateMultipliers", &["promotion_points", "promotions"]),
+        ],
+    },
+    // The fork's 0.4.7-wz.50 to wz.53: the setup's warp rules (a normal crate
+    // amount, both switches off), house control and the Rust bots.
+    Writer {
+        layout: 0x8C9B_E484,
+        after: &[0xCB4F_1665],
+        adds: &[
+            // Read as today's `WarpRules`, with Fire Only in Sight off.
+            Filled("GameOptions", "warp", &[1, 0, 0, 0]),
+            Fields(
+                "ScenarioSession",
+                &["muted_senders", "local_sender_muted", "departed_house_control"],
+            ),
+            Fields("Simulation", &["house_bots"]),
+        ],
+    },
+    // The fork's 0.4.9-wz.54 and wz.55 (the A* corridor writer merged).
+    Writer {
+        layout: 0xAA8B_57FB,
+        after: &[0xCC11_C32D, 0x8C9B_E484],
+        adds: &[],
+    },
+    // The fork's 0.5.0-wz.56 (the Phobos terrain-animation writer merged).
+    Writer {
+        layout: 0xA36D_5EB4,
+        after: &[0xC3DE_F3C1, 0xAA8B_57FB],
+        adds: &[],
+    },
+    // The fork's 0.5.0-wz.57 (the Phobos Jumpjet-overrides writer merged):
+    // a House's all-buildings attack mode. Its `Command` variant comes with
+    // the last fork entry, appended after upstream's.
+    Writer {
+        layout: 0xA387_EE66,
+        after: &[0xEE1D_A9BB, 0xA36D_5EB4],
+        adds: &[Fields("HouseState", &["attack_move_buildings"])],
+    },
+    // The fork's 0.5.0-wz.58 (the anim weapon-attach writer merged).
+    Writer {
+        layout: 0xBC2F_7255,
+        after: &[0xB77B_FB4D, 0xA387_EE66],
+        adds: &[],
+    },
+    // The fork's current writer (upstream's selection gestures merged, and
+    // Fire Only in Sight). The
+    // fork's `Command` variants follow upstream's last (`SelectGesture`) now:
+    // an upstream save reads them as appended. The fork's own older writers
+    // had the first four before `CameoAtFactory`, so their saves lack them
+    // all here: a pending order tagged past `CameoAtFactory`'s slot is
+    // refused, and a pending `SetHouseControl` (that slot) reads as a
+    // `CameoAtFactory` and fails to decode (only orders pending at the save
+    // hold one). Their layouts cannot be proven
+    // against today's types (`FORK_LAYOUTS` in the history tests).
+    Writer {
+        layout: 0xDF9B_9CBF,
+        after: &[0xE6BC_4DF9, 0xBC2F_7255],
+        adds: &[
+            // Fire Only in Sight (Jan, 2026-12-20): off in an older save.
+            Fields("WarpRules", &["fire_in_sight"]),
+            Variant("Command", "SetHouseControl"),
+            Variant("Command", "AddHouse"),
+            Variant("Command", "SetMatchRule"),
+            Variant("Command", "MatchFile"),
+            Variant("Command", "SetAttackMoveBuildings"),
+        ],
+    },
 ];
 
 /// The layout this build writes, which every conversion targets.

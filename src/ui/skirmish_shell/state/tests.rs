@@ -24,6 +24,10 @@ thread_local! {
     static SOUNDS: std::cell::RefCell<Vec<PageCue>> = Default::default();
 }
 
+fn test_map_entry(name: &str) -> MapMenuEntry {
+    test_map_entry_with_starts(name, 8)
+}
+
 fn test_map_entry_with_starts(name: &str, start_count: usize) -> MapMenuEntry {
     MapMenuEntry {
         file_name: name.to_string(),
@@ -241,6 +245,27 @@ fn status_help_color_row_uses_item_specific_stt_with_generic_miss_fallback() {
         status_help_key_for_hover(SkirmishHoverTarget::ComboFace(SkirmishComboId::Color(0))),
         Some("STT:SkirmishComboColor")
     );
+}
+
+/// VERA: the AI type combo offers the Vanguard and Marshal bots, and
+/// picking one launches that slot as that bot.
+#[test]
+fn ai_type_combo_offers_the_bots_and_launches_them() {
+    for (row, difficulty) in [
+        (SkirmishAiRowType::Vanguard, AiDifficulty::Vanguard),
+        (SkirmishAiRowType::Marshal, AiDifficulty::Marshal),
+    ] {
+        let mut shell = SkirmishShellState::default();
+        shell.player_name = "Commander".to_string();
+        let maps = [test_map_entry("first.mmx")];
+        let id = SkirmishComboId::AiType(0);
+        let item = SkirmishComboItem::AiType(row);
+        assert!(combo_items(&shell, &maps, id).contains(&item));
+        apply_combo_selection_for_test(&mut shell, id, item);
+        let session =
+            launch_session(&shell, &maps, &stock_skirmish_modes(), false).expect("session");
+        assert_eq!(session.opponents[0].difficulty, difficulty);
+    }
 }
 
 /// The help table lookup `0x006040B0` executed for `dialog`'s `control`

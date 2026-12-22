@@ -135,6 +135,64 @@ pub(super) fn build(
     (out, highlights)
 }
 
+/// *(Warpzone fork)* A spectator's view of the bots' plans
+/// (`sim::bot::Bot::markers`): a line from the army or scout to its goal in
+/// the House's colour, red-tipped for an attack. Presentation only.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+pub(super) fn bot_markers(
+    match_state: PresentationMatch<'_>,
+    view: TacticalViewport,
+) -> Vec<SurfaceStroke> {
+    let mut out = Vec::new();
+    let Some(only) = crate::app::warpzone_hooks::bot_markers() else {
+        return out;
+    };
+    let Some(rt) = match_state.sim_runtime.presentation() else {
+        return out;
+    };
+    let sim = &rt.simulation;
+    let terrain = sim.resolved_terrain();
+    let coord = |(rx, ry): (u16, u16)| {
+        let level = terrain
+            .and_then(|t| t.cell(rx, ry))
+            .map_or(0, |c| i32::from(c.level));
+        DriveCoord {
+            x: i32::from(rx) * 256 + 128,
+            y: i32::from(ry) * 256 + 128,
+            z: level * 104,
+        }
+    };
+    for (house, marker) in sim.house_bots().markers() {
+        let name = sim.interner().resolve(house);
+        if only.as_deref().is_some_and(|v| v != name) {
+            continue;
+        }
+        let index = match_state
+            .match_presentation
+            .house_color_map()
+            .get(name)
+            .copied()
+            .unwrap_or(crate::rules::house_colors::NO_REMAP);
+        let rgb = crate::render::palette_light::house_color_rgb(
+            &rt.resources.rules.house_color_ramps,
+            index,
+        );
+        let from = project(coord(marker.from), view);
+        let to = project(coord(marker.to), view);
+        emit_solid_segment(&mut out, from, to, [0; 3], 4, view);
+        emit_solid_segment(&mut out, from, to, rgb, 2, view);
+        emit_marker(&mut out, from, 6, rgb, view);
+        let tip = match marker.kind {
+            crate::sim::bot::MarkerKind::Attack => [255, 40, 40],
+            crate::sim::bot::MarkerKind::Search => [255, 255, 255],
+            crate::sim::bot::MarkerKind::Gather => [80, 200, 255],
+        };
+        emit_marker_outer(&mut out, to, 12, tip, view);
+        emit_marker(&mut out, to, 6, tip, view);
+    }
+    out
+}
+
 fn emit_graph_strokes(
     out: &mut Vec<SurfaceStroke>,
     graph: &crate::sim::world::PlanningDrawGraph,

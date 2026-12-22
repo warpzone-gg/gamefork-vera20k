@@ -676,7 +676,17 @@ fn file_tag(name: &str) -> Option<&str> {
 pub fn init(settings_dir: Option<&Path>, chosen: Option<&str>) -> String {
     let mut catalog = Catalog::new(languages(settings_dir));
     let chosen_language = chosen.and_then(|tag| {
-        let found = catalog.find(tag).cloned();
+        // *(VERA, Warpzone fork)* The Warpzone launcher's tag
+        // (`zh-Hans`, `de-AT`) takes the closest shipped language.
+        let found = catalog.find(tag).cloned().or_else(|| {
+            let tags: Vec<&str> = catalog
+                .languages
+                .iter()
+                .map(|language| language.tag.as_str())
+                .collect();
+            let index = best_match(&tags, std::iter::once(tag))?;
+            catalog.languages.get(index).cloned()
+        });
         if found.is_none() {
             log::warn!("[VERA] Language={tag} has no language file; following the system");
         }

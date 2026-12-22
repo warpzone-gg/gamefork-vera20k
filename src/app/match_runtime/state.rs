@@ -79,6 +79,10 @@ pub(crate) struct MatchState {
     /// Resolved Full_Init mission strings; retained independently of the
     /// current CSF and outside deterministic simulation state.
     pub(crate) campaign_names: crate::rules::campaign_loading::CampaignScenarioNames,
+    /// *(Warpzone fork)* Frames still to run as fast as the machine
+    /// can, without drawing in between: the warp menu's skip ahead in a
+    /// bots-only match (left, total).
+    pub skip_ahead: Option<(u32, u32)>,
     /// The match's client extension modules (`ui.wasm`, RFC 0001 section
     /// 10) and their nodes; `None` for a match without any, which then
     /// pays nothing for them. Built when the world is installed, dropped
@@ -433,6 +437,14 @@ impl MatchState {
     }
 
     fn local_paused_excluding_debug_pause(&self) -> bool {
+        // *(Warpzone fork)* standby's held first frame, warp menu.
+        let frame = self
+            .sim_runtime
+            .runtime()
+            .map(|rt| rt.simulation.session().binary_frame());
+        if crate::app::warpzone_hooks::sim_held(frame) {
+            return true;
+        }
         local_pause_excluding_debug_pause(
             self.menus.is_open(),
             self.match_presentation.effects().narrative_sync().pending(),

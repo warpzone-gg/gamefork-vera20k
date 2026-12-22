@@ -47,6 +47,22 @@ impl SetupViewContext<'_> {
 fn label(strings: &Strings, key: &str) -> String {
     strings.label(key, key)
 }
+/// *(VERA, Warpzone fork)* The Player column's item for a row the
+/// Vanguard bot plays: past gamemd's 0..7 row categories.
+pub const VANGUARD_ROW: i32 = 9;
+
+/// *(VERA)* The Player column's item for each of the fork's AI rows
+/// (Vanguard 9, the CnCNet custom AIs 10..12, Marshal 13): `6 +
+/// AiDifficulty::as_i32`. 8 is upstream's VERA AI.
+pub const fn extra_row(difficulty: AiDifficulty) -> i32 {
+    difficulty.network_row()
+}
+
+/// [`extra_row`] back.
+pub const fn extra_from_row(value: i32) -> Option<AiDifficulty> {
+    AiDifficulty::from_network_row(value)
+}
+
 pub fn choice(
     rules: Option<&crate::rules::ruleset::RuleSet>,
     strings: &Strings,
@@ -691,6 +707,7 @@ pub fn view(
                 AiDifficulty::Normal => 5,
                 AiDifficulty::Hard => 6,
                 AiDifficulty::Vera => 8,
+                extra => extra_row(extra),
             }
         } else {
             match vacancy.unwrap_or(NetworkVacancy::Closed) {
@@ -710,6 +727,9 @@ pub fn view(
                 None => human.name.clone(),
             })
             .unwrap_or_else(|| {
+                if let Some(extra) = extra_from_row(slot_value) {
+                    return extra.extra_label().to_owned();
+                }
                 label(
                     strings,
                     match slot_value {
@@ -725,10 +745,30 @@ pub fn view(
                 )
             });
         let ai_choices = [
-            (4, "GUI:AIEasy"),
-            (5, "GUI:AINormal"),
-            (6, "GUI:AIHard"),
-            (8, "VERA:DifficultyVera"),
+            (4, label(strings, "GUI:AIEasy")),
+            (5, label(strings, "GUI:AINormal")),
+            (6, label(strings, "GUI:AIHard")),
+            (8, label(strings, "VERA:DifficultyVera")),
+            (
+                extra_row(AiDifficulty::Marshal),
+                AiDifficulty::Marshal.extra_label().to_owned(),
+            ),
+            (
+                VANGUARD_ROW,
+                AiDifficulty::Vanguard.extra_label().to_owned(),
+            ),
+            (
+                extra_row(AiDifficulty::CncBrutal),
+                AiDifficulty::CncBrutal.extra_label().to_owned(),
+            ),
+            (
+                extra_row(AiDifficulty::CncExtreme),
+                AiDifficulty::CncExtreme.extra_label().to_owned(),
+            ),
+            (
+                extra_row(AiDifficulty::CncNightmare),
+                AiDifficulty::CncNightmare.extra_label().to_owned(),
+            ),
         ];
         let mut players = Vec::new();
         if several {
@@ -756,8 +796,8 @@ pub fn view(
                 ));
             }
             if host && seat && (ai_allowed || ai.is_some()) {
-                for (value, key) in ai_choices {
-                    players.push(item(value, label(strings, key)));
+                for (value, text) in ai_choices.iter().cloned() {
+                    players.push(item(value, text));
                 }
             }
             if host && ai.is_some() {
@@ -822,10 +862,10 @@ pub fn view(
                 });
                 //5EB060 asks the same vtable+40 used by the Skirmish mode list.
                 if mode.class.policy().lists_in_skirmish && !observer_only {
-                    for (value, key) in ai_choices {
+                    for (value, text) in ai_choices.iter().cloned() {
                         players.push(SetupChoice {
                             value,
-                            text: label(strings, key),
+                            text,
                             swatch: None,
                             greyed: false,
                         });

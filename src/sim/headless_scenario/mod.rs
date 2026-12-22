@@ -84,6 +84,7 @@ impl HeadlessScenario {
             handle: None,
             difficulty: crate::sim::house_state::HouseDifficulty::Normal,
             commander: None,
+            bot: None,
             ai_profile: crate::rules::vera_ai::AiProfile::Vera,
             previous_vera: false,
             bot_seat: false,
@@ -786,6 +787,19 @@ fn load_with_inputs(
         stage.verify_map_digest(digest)?;
     }
     let mut map = loaded_map.map;
+    // VERA: the CnCNet client's map-code INIs (custom AIs, game options).
+    // Only a slot launch has a session; an authored campaign takes none.
+    let patches = match slot_launch {
+        Some(launch) => crate::skirmish_launch::session_patches(retail_dir, launch.session())
+            .map_err(|error| format!("map code: {error:#}"))?,
+        None => Vec::new(),
+    };
+    if !patches.is_empty() {
+        map = crate::map::map_file::MapFile::from_ini(crate::map::map_code::merged(
+            &map.ini, &patches,
+        ))
+        .map_err(|error| format!("map code: {error}"))?;
+    }
     // Preserve the process-owned cold Rules registry before theater archive
     // priority changes. The same owner then performs the active noncampaign
     // reset/rebuild and transfers its move-only native-ID receipt.

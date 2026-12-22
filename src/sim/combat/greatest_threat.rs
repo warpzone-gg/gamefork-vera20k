@@ -897,6 +897,10 @@ struct ScanContext<'a> {
     scanner_supress: bool,
     /// Whether the session spares harvesters from passive acquisition.
     no_harvester_auto_attack: bool,
+    /// *(VERA, Warpzone fork)* Fire Only in Sight: the human
+    /// player's House whose sight a candidate must be in, and whether that
+    /// sight is the current one (fog of war) rather than the explored map.
+    sight_gate: Option<(InternedId, bool)>,
     /// Overlay/alliance state the InRange line-of-fire walk consults
     /// (0x006F7642). Target selection runs the same `TechnoClass::InRange`
     /// the fire site does, so it has to see the same walls and cliffs or a
@@ -1092,6 +1096,18 @@ impl<'a> ScanWorld<'a> {
                 .then(|| self.teams.team_for_member(attacker.stable_id))
                 .flatten()
                 .map(|(_, is_base_defense)| is_base_defense),
+            attack_move_buildings: house.is_some_and(|house| house.attack_move_buildings())
+                && attacker.category != EntityCategory::Structure
+                && (self
+                    .entities
+                    .get(attacker.stable_id)
+                    .is_some_and(|entity| entity.seldom.mega_mission.is_attack_move())
+                    || self.entities.mission(attacker.stable_id).is_some_and(|mission| {
+                        matches!(
+                            mission.effective().known(),
+                            Some(MissionType::Guard | MissionType::AreaGuard)
+                        )
+                    })),
         }
     }
 
@@ -1629,6 +1645,10 @@ struct ScannerStanding<'a> {
     /// A Foot in a team (`+0x14 & 4`, `FootClass+0x5D4`), and whether its
     /// TeamType is `IsBaseDefense=` (`+0xF6`).
     team: Option<bool>,
+    /// *(VERA, Warpzone fork)* A unit of a player whose
+    /// all-buildings mode is on (`HouseState::attack_move_buildings`), on an
+    /// attack-move or standing on Guard or Area Guard: the G24 gate passes.
+    attack_move_buildings: bool,
 }
 
 impl<'a> ScannerStanding<'a> {
@@ -1644,6 +1664,7 @@ impl<'a> ScannerStanding<'a> {
                 requires_player_discovery: false,
                 respects_passive_houses: true,
                 team: None,
+                attack_move_buildings: false,
             };
         };
         world.standing(attacker)
@@ -2006,6 +2027,16 @@ pub(crate) fn greatest_threat(
     let harvester_immune = fire_world.is_some_and(|world| world.harvester_immune());
     let no_harvester_auto_attack =
         fire_world.is_some_and(|world| world.session.no_harvester_auto_attack());
+    // VERA (Warpzone fork): Fire Only in Sight holds a human
+    // player's scanners to what the player sees. Their planes are the object
+    // pass's kept ones, settled on every peer alike (`vision::Planes`).
+    let sight_gate = fire_world
+        .filter(|world| {
+            fog.is_some()
+                && world.session.fire_in_sight()
+                && crate::sim::world::owner_is_human(world.session, world.houses, attacker.owner)
+        })
+        .map(|world| (attacker.owner, world.session.game_options().fog_of_war));
     let fixed_weapon =
         fixed_weapon_index_with_slots(rules, attacker_obj, &facts, true, slot0, slot1).map(
             |index| {
@@ -2118,6 +2149,7 @@ pub(crate) fn greatest_threat(
         scanner_armed,
         scanner_supress,
         no_harvester_auto_attack,
+        sight_gate,
         los,
         rules,
         interner,
@@ -4446,6 +4478,25 @@ fn evaluate_candidate(
     {
         return None;
     }
+    // VERA (Warpzone fork): Fire Only in Sight refuses what the
+    // scanner's player cannot see: the cell under the black shroud, or with
+    // fog of war outside current sight, where a building seen before stays
+    // (the map shows it).
+    if let (Some((house, fog_of_war)), Some(fog)) = (ctx.sight_gate, ctx.fog) {
+        let structure = candidate.category() == EntityCategory::Structure;
+        let [x, y] = if structure {
+            object_center_xy(candidate)
+        } else {
+            candidate_xy
+        };
+        if let (Ok(rx), Ok(ry)) = (
+            u16::try_from(lepton_to_cell(x)),
+            u16::try_from(lepton_to_cell(y)),
+        ) && fog.sees_cell_now(house, rx, ry, fog_of_war && !structure) == Some(false)
+        {
+            return None;
+        }
+    }
 
     let mut candidate_coords_cache: Option<DriveCoord> = None;
     let resolve_candidate_coords = |cache: &mut Option<DriveCoord>| -> DriveCoord {
@@ -4748,8 +4799,13 @@ fn evaluate_candidate(
     //
     // An Engineer (Infantry vt+330,5224D0) instead falls through to its own
     // building gate below, including from the human reject (6F85F0..85F6).
+    //
+    // *(VERA, Warpzone fork)* A player's attack-mover or standing
+    // unit in the all-buildings mode passes too: it takes power plants,
+    // refineries, factories and the rest like the computer's units do.
     if ctx.standing.team.is_none()
         && ctx.standing.human
+        && !ctx.standing.attack_move_buildings
         && !vehicle_like(ctx, candidate, candidate_status, candidate_obj)
         && building
         && !ctx.engineer
@@ -5137,6 +5193,10 @@ mod disguise_tests;
 #[cfg(all(test, tests_sim_combat_d_z))]
 #[path = "greatest_threat_unarmed_tests.rs"]
 mod unarmed_tests;
+
+#[cfg(all(test, tests_sim_combat_d_z))]
+#[path = "greatest_threat_attack_move_buildings_tests.rs"]
+mod attack_move_buildings_tests;
 
 #[cfg(all(test, tests_sim_combat_d_z))]
 #[path = "greatest_threat_wall_tests.rs"]

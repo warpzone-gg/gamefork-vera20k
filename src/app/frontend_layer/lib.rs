@@ -51,6 +51,7 @@ use vera20k_util::util;
 pub mod app {
     // Lower client layers re-exported at their exact `crate::app::...` paths.
     pub use vera20k_app_leaf::app::{
+        warpzone_hooks,
         PlatformState, app_bundle, audio_runtime, config, diagnostics, map_library, map_picture,
         maps, mod_files, mods, movie_playback, play_profiles, process_assets, process_exit,
         process_random,

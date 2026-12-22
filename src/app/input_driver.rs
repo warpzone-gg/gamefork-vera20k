@@ -689,6 +689,19 @@ pub(crate) fn chat_receive_packet(
     color: i32,
     text: &str,
 ) {
+    // *(Warpzone fork)* a launcher-lobby match's room line is no chat.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    {
+        let session = &match_state.session;
+        let names: Vec<String> = session
+            .network_setup()
+            .map(|setup| setup.humans.iter().map(|human| human.name.clone()).collect())
+            .unwrap_or_default();
+        let me = crate::app::match_runtime::network_match::local_source(session);
+        if crate::app::warpzone::room_line(name, text, names, me) {
+            return;
+        }
+    }
     let units = {
         let mut ctx = match_state.message_ctx(
             platform,
@@ -1898,6 +1911,38 @@ pub(crate) fn handle_mouse_input(
     );
 }
 
+/// *(Warpzone fork)* a press on one of the Diplomacy page's House
+/// control cells (`warpzone::diplomacy_controls`): `true` when it took it.
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+fn warpzone_diplomacy_click(state: &mut AppState) -> bool {
+    let (x, y) = vera20k_app_menus::app::input::in_game_shell_layout::in_game_shell_cursor(
+        &state.platform,
+        &state.renderer,
+        state.frontend.chrome.screen(),
+        &state.match_state.input,
+        &state.match_state.match_presentation,
+        &state.settings,
+    );
+    if !crate::app::warpzone::diplomacy_controls::click(state, x, y) {
+        return false;
+    }
+    crate::app::ui_sound::play_ui_sounds(
+        crate::app::shell_rules::active_rules(
+            crate::app::shell_rules::RulesSource::of(
+                state.frontend.chrome.shell_route(),
+                state.frontend.chrome.screen(),
+            ),
+            &state.shell_rules,
+            state.match_state.sim_runtime.rules(),
+        ),
+        state.process_assets.audio_catalog(),
+        &mut state.audio.sfx_player,
+        crate::app::ui_sound::UiSound::from(crate::ui::shell::page::PageCue::Button).into(),
+    );
+    state.platform.window.request_redraw();
+    true
+}
+
 fn handle_mouse_input_inner(state: &mut AppState, button: MouseButton, btn_state: ElementState) {
     use crate::app::input::chrome_input::ChromeRoute;
     let pressed = btn_state.is_pressed();
@@ -2024,6 +2069,12 @@ fn handle_mouse_input_inner(state: &mut AppState, button: MouseButton, btn_state
                     );
                 }
             }
+            // *(Warpzone fork)* the House control cells on the
+            // Diplomacy page (`warpzone::diplomacy_controls`) take a press
+            // before the page's own controls.
+            #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+            crate::ui::pause_menu::InGameMenuState::Diplomacy
+                if button == MouseButton::Left && pressed && warpzone_diplomacy_click(state) => {}
             menu if button == MouseButton::Left => {
                 let rules_source = crate::app::shell_rules::RulesSource::of(
                     state.frontend.chrome.shell_route(),

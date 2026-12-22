@@ -90,7 +90,7 @@ impl PauseMenuTemplate {
     pub fn id(self, button: PauseMenuButton) -> u16 {
         match button {
             PauseMenuButton::SharedPause => 0x7E60,
-            button => self.control(button).map_or(0, |control| control.id),
+            button => self.shown_control(button).map_or(0, |control| control.id),
         }
     }
 
@@ -131,6 +131,30 @@ impl PauseMenuTemplate {
         };
         let index = self.buttons().iter().position(|b| *b == button)?;
         Some(&table[index])
+    }
+
+    /// *(Warpzone fork)* The control a shown button draws: the
+    /// template's, or B5's for a network match's added Save/Load rows
+    /// (`PauseMenuLayout::enable_match_files`).
+    pub fn shown_control(self, button: PauseMenuButton) -> Option<&'static PauseMenuControl> {
+        self.control(button).or_else(|| {
+            let index = PauseMenuButton::NATIVE.iter().position(|b| *b == button)?;
+            Some(&B5_BUTTONS[index])
+        })
+    }
+
+    /// The buttons after the template's own: the relay control, and in a
+    /// network template *(Warpzone fork)* the Save and Load
+    /// [`PauseMenuLayout::enable_match_files`] can show.
+    const fn added_buttons(self) -> &'static [PauseMenuButton] {
+        match self {
+            Self::Offline => &[PauseMenuButton::SharedPause],
+            Self::Network | Self::Internet => &[
+                PauseMenuButton::Save,
+                PauseMenuButton::Load,
+                PauseMenuButton::SharedPause,
+            ],
+        }
     }
 
     pub const fn title(self) -> PauseMenuControl {
@@ -344,7 +368,7 @@ impl PauseMenuLayout {
         self.template
             .buttons()
             .iter()
-            .chain([&PauseMenuButton::SharedPause])
+            .chain(self.template.added_buttons())
             .filter_map(|button| Some((*button, self.button(*button)?)))
     }
 
@@ -421,6 +445,24 @@ impl PauseMenuLayout {
         // 60B000's rows are one button high.
         self.buttons[PauseMenuButton::SharedPause as usize] = Some(abort.translate(0, abort.h));
     }
+
+    /// *(Warpzone fork)* A network match's Save and Load
+    /// (`app::match_files`) in the rows under Abort and the relay control
+    /// (after [`Self::add_options_button`] and [`Self::enable_shared_pause`]).
+    pub fn enable_match_files(&mut self) {
+        if self.template == PauseMenuTemplate::Offline {
+            return;
+        }
+        // None once the Options column has the sidebar.
+        let Some(abort) = self.button(PauseMenuButton::Abort) else {
+            return;
+        };
+        let mut last = self.button(PauseMenuButton::SharedPause).unwrap_or(abort);
+        for button in [PauseMenuButton::Save, PauseMenuButton::Load] {
+            last = RectPx::new(abort.x, last.y + abort.h, abort.w, abort.h);
+            self.buttons[button as usize] = Some(last);
+        }
+    }
 }
 
 /// The match actions, optional relay button and Internet controls.
@@ -428,9 +470,11 @@ pub fn spec(template: PauseMenuTemplate, positions: [i32; 2]) -> NodeSpec {
     let buttons = template
         .buttons()
         .iter()
-        .chain([&PauseMenuButton::SharedPause])
+        .chain(template.added_buttons())
         .map(|button| {
-            let help = template.control(*button).and_then(|control| control.help);
+            let help = template
+                .shown_control(*button)
+                .and_then(|control| control.help);
             NodeSpec::new(NodeKind::Button)
                 .id(template.id(*button).into())
                 .tooltip(help.unwrap_or_default())
@@ -598,6 +642,20 @@ mod tests {
                 shared.enable_shared_pause();
                 assert_eq!(shared.button(PauseMenuButton::SharedPause), Some(row(2)));
                 assert_eq!(shared.button(PauseMenuButton::Resume), Some(resume));
+                // *(Warpzone fork)* a network match's Save/Load
+                // follow in the next rows, captioned as B5's.
+                let mut files = shared;
+                files.enable_match_files();
+                assert_eq!(files.button(PauseMenuButton::Save), Some(row(3)));
+                assert_eq!(files.button(PauseMenuButton::Load), Some(row(4)));
+                assert_eq!(files.button(PauseMenuButton::Resume), Some(resume));
+                assert_eq!(
+                    template
+                        .shown_control(PauseMenuButton::Save)
+                        .unwrap()
+                        .csf_key,
+                    "GUI:SaveGame"
+                );
                 for absent in [
                     PauseMenuButton::Load,
                     PauseMenuButton::Save,

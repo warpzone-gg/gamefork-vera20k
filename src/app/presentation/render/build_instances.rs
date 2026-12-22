@@ -1745,6 +1745,9 @@ pub(super) fn build_ui_instances(
     );
     target_line.extend(action_lines);
     target_line.extend(planning_highlights);
+    // *(Warpzone fork)* the bots' plans for a spectator.
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    target_line.extend(planning_lines::bot_markers(match_state.as_view(), view));
     let target_line_animated = !target_line.is_empty();
     // Unlike ground markings, the build-area perimeter must stay readable on
     // the near/lower side of buildings: those objects draw after ground

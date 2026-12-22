@@ -867,6 +867,7 @@ impl LiveRoundFlow {
                     crate::skirmish_launch::AiDifficulty::Normal => 5,
                     crate::skirmish_launch::AiDifficulty::Hard => 6,
                     crate::skirmish_launch::AiDifficulty::Vera => 8,
+                    extra => crate::app::shell_network_setup::view::extra_row(extra),
                 };
                 let row = {
                     let owners = host.owners();

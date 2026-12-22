@@ -220,6 +220,12 @@ impl ExternalLaunch {
         self.progress = progress;
     }
 
+    /// *(Warpzone fork)* The match leaves its launcher hand-off
+    /// (`warpzone::leave_match`): the shell that follows is the game's own.
+    pub fn end_external(&mut self) {
+        self.external = false;
+    }
+
     /// Only the player process with the agreed timing can make a launch
     /// recoverable. A watcher or a game started outside the launcher cannot.
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]

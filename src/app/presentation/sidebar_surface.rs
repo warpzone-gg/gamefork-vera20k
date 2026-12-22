@@ -287,6 +287,11 @@ pub fn message_lane_view(
     let (_, tactical_y, _, tactical_h) =
         tactical_viewport_px_for_spec(platform, renderer, screen, spec, settings);
     let top = renderer.performance_overlay.message_top();
+    // *(Warpzone fork)* below the spectator/profiler panels too.
+    let top = top.max(crate::app::warpzone_hooks::panels_message_top(
+        tactical_y,
+        renderer.tactical_zoom(screen),
+    ));
     #[cfg(target_os = "android")]
     let (x, mut y) = {
         let window = platform.window.inner_size();

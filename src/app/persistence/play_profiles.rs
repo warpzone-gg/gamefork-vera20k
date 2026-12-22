@@ -1997,6 +1997,7 @@ pub fn read_live_setting(
         "TechLevel" => SettingValue::Int(skirmish.tech_level.clamp(1, 10)),
         "UpgradeCrateLimit" => SettingValue::Int(i32::from(skirmish.upgrade_crate_limit)),
         "ExtraUpgradeCrates" => SettingValue::Bool(skirmish.extra_upgrade_crates),
+        "PromotionUpgrades" => SettingValue::Int(i32::from(skirmish.promotion_upgrades)),
         "TerrainDeformation" => SettingValue::Bool(options.terrain_deformation()),
         "FixOriginalBugs" => SettingValue::Bool(options.fix_original_bugs()),
         "UnitRebalance" => SettingValue::Bool(options.unit_rebalance()),
@@ -2087,6 +2088,12 @@ pub fn write_live_setting(
         "ExtraUpgradeCrates" => {
             if let Some(on) = value.as_bool() {
                 skirmish.extra_upgrade_crates = on;
+            }
+        }
+        "PromotionUpgrades" => {
+            if let Some(factor) = value.as_int() {
+                skirmish.promotion_upgrades =
+                    crate::sim::game_options::admitted_promotion_upgrades(i64::from(factor));
             }
         }
         "TerrainDeformation" => {

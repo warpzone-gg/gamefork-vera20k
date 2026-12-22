@@ -1043,6 +1043,9 @@ fn select(
             6 => NetworkRowKind::Ai(AiDifficulty::Hard),
             8 => NetworkRowKind::Ai(AiDifficulty::Vera),
             7 => NetworkRowKind::OpenObserver,
+            v if super::view::extra_from_row(v).is_some() => {
+                NetworkRowKind::Ai(super::view::extra_from_row(v).expect("checked"))
+            }
             _ => anyhow::bail!("unknown setup row type"),
         };
         if let Some(peer) = session.choose_network_row_kind(row as u8, kind)? {

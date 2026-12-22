@@ -512,6 +512,34 @@ pub(crate) fn apply_pause_menu_options_output(
     }
 }
 
+/// *(Warpzone fork)* Resume Mission, for the warp menu's Escape and
+/// the gamepad, which hold the whole `AppState`.
+pub(crate) fn resume_from_app(state: &mut AppState) {
+    let rules_source = RulesSource::of(
+        state.frontend.chrome.shell_route(),
+        state.frontend.chrome.screen(),
+    );
+    apply_pause_menu_action(
+        &mut state.platform,
+        &state.config,
+        &state.renderer,
+        &state.diag,
+        &mut state.shell_art,
+        &mut state.frontend,
+        &mut state.dialogs,
+        &state.shell_layout,
+        &mut state.match_state,
+        rules_source,
+        &state.shell_rules,
+        &state.process_assets,
+        &state.strings,
+        &mut state.audio,
+        &state.persistence,
+        &mut state.settings,
+        PauseMenuAction::Resume,
+    );
+}
+
 pub(crate) fn apply_pause_menu_action(
     platform: &mut PlatformState,
     config: &crate::app::config::Config,

@@ -53,6 +53,8 @@ use vera20k_rules::test_fixture;
 pub mod app {
     pub mod app_bundle;
     pub mod audio_runtime;
+    /// *(Warpzone fork)* hooks into the root's Warpzone integration.
+    pub mod warpzone_hooks;
     pub mod cheat_panel;
     pub mod config;
 

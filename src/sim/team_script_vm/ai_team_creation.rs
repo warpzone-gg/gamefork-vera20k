@@ -108,13 +108,30 @@ pub(crate) fn update_team_creation(
     }
     let admission = AiTriggerAdmission::resolve(sim.session(), house);
     let team_types = select_team_types(sim, rules, owner, admission, frame_effects);
+    if !team_types.is_empty() && std::env::var_os("VERA_AI_TEAM_DEBUG").is_some() {
+        eprintln!(
+            "ai team f{} {} {:?}",
+            sim.session().binary_frame(),
+            sim.interner().resolve(owner),
+            team_types
+                .iter()
+                .map(|t| sim.interner().resolve(*t))
+                .collect::<Vec<_>>()
+        );
+    }
     for team_type in team_types {
         sim.create_team(team_type, Some(owner), rules);
     }
     if let Some(house) = sim.houses().get(&owner) {
         // VERA improvement: a house that plays VERA AI restarts on VERA AI's
         // own `TeamDelays=` (docs/en/vera-ai.md).
-        let delay = house.difficulty_value(house.ai_rules(rules).team_delays());
+        // *(Warpzone fork)* under a commander's own rows.
+        let delay = crate::sim::house_state::house_row(
+            rules,
+            house,
+            "TeamDelays",
+            house.ai_rules(rules).team_delays(),
+        );
         // A commander's `TeamDelayPercent=` re-paces every round after the
         // first. Reading it here instead of caching it on the house keeps the
         // personality in rules, where every client already agrees on it, and
@@ -210,8 +227,18 @@ pub(crate) fn select_team_types_with(
     // VERA improvement: VERA AI's own caps for a house that plays it
     // (docs/en/vera-ai.md).
     let ai = house.ai_rules(rules);
-    let team_cap = house.difficulty_value(ai.total_ai_team_cap());
-    let max_defensive = house.difficulty_value(ai.maximum_ai_defensive_teams());
+    let team_cap = crate::sim::house_state::house_row(
+        rules,
+        house,
+        "TotalAITeamCap",
+        ai.total_ai_team_cap(),
+    );
+    let max_defensive = crate::sim::house_state::house_row(
+        rules,
+        house,
+        "MaximumAIDefensiveTeams",
+        ai.maximum_ai_defensive_teams(),
+    );
     let mut picked = Vec::new();
     let roll = draw(sim, 1, 100);
     if roll <= ratio && triggers_active {
@@ -467,8 +494,12 @@ fn is_eligible(
         enemy.is_some(),
         rules.general.use_min_defense_rule,
         defense_teams,
-        // VERA improvement: VERA AI's own floor (docs/en/vera-ai.md).
-        house.difficulty_value(house.ai_rules(rules).minimum_ai_defensive_teams()),
+        crate::sim::house_state::house_row(
+            rules,
+            house,
+            "MinimumAIDefensiveTeams",
+            house.ai_rules(rules).minimum_ai_defensive_teams(),
+        ),
         base_defense,
         defense_full,
     );

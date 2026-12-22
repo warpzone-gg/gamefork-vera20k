@@ -174,7 +174,7 @@ fn initial_probe_never_enters_dolist_and_normal_wait_obeys_both_gates() {
         .unwrap();
     assert!(exchange.initial_ready());
     assert_eq!(sim.network_command_queues().synchronized_len(), 0);
-    exchange.finish_initial_barrier();
+    exchange.finish_initial_barrier(0);
     assert!(exchange.frame_wait(9, 10).ready());
     let wait = exchange.frame_wait(10, 10);
     assert!(!wait.ready());

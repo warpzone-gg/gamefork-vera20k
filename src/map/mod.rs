@@ -17,6 +17,7 @@
 pub mod actions;
 pub mod authored_overlay;
 pub mod basic;
+pub mod map_code;
 pub mod bridge_facts;
 pub mod bridge_pavement;
 pub mod bridge_rim_tiles;

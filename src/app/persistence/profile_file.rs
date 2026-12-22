@@ -157,7 +157,12 @@ pub fn update(directory: &Path, transform: impl FnOnce(&[u8]) -> Vec<u8>) -> io:
     update_with(
         directory,
         read_regular_bytes,
-        |path, bytes| crate::util::file_system::write_regular_atomic(path, bytes),
+        |path, bytes| {
+            crate::util::file_system::write_regular_atomic(path, bytes)?;
+            // *(VERA, Warpzone fork)* Display/sound stay the machine's.
+            crate::app::warpzone_hooks::mirror_machine_options(directory, bytes);
+            Ok(())
+        },
         transform,
     )
 }

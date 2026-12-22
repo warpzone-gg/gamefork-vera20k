@@ -150,6 +150,10 @@ pub struct SaveRepository {
 
 impl SaveRepository {
     pub fn new() -> Self {
+        // *(VERA, Warpzone fork)* A Warpzone account's own saves.
+        if let Some(account) = crate::util::config::account_settings_dir() {
+            return Self::at(account.join("saves"));
+        }
         Self {
             directory: PathBuf::from(DEFAULT_SAVES_DIRECTORY),
             storage: save_storage::StorageMode::Plain,

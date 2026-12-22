@@ -150,6 +150,15 @@ impl Planes {
         self.planes.get(viewer).map(Plane::view)
     }
 
+    /// *(Warpzone fork)* `viewer`'s plane, or `None` while writes
+    /// wait on it (a viewer the object pass does not keep).
+    pub fn get_settled(&self, viewer: &InternedId) -> Option<&OwnerVisibility> {
+        self.planes
+            .get(viewer)
+            .filter(|plane| plane.waiting.is_empty())
+            .map(|plane| &plane.view)
+    }
+
     /// `viewer`'s plane, its waiting writes applied.
     pub fn get_mut(&mut self, viewer: &InternedId) -> Option<&mut OwnerVisibility> {
         self.note(*viewer);

@@ -225,7 +225,7 @@ pub(super) fn receive(
             service.take_maps(),
         )
     };
-    let settings_dir = game_config.map(|config| config.paths.settings_dir());
+    let settings_dir = game_config.map(|config| config.paths.machine_settings_dir());
     let result = maps.receive_packet(
         settings_dir,
         scope,

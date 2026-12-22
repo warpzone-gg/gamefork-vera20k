@@ -752,6 +752,12 @@ impl App {
                                 ElementState::Released,
                             );
                         }
+                        crate::app::mobile_hud::HudStep::Action(
+                            crate::app::mobile_hud::HudDispatch::CameoMenu { id, action },
+                        ) => {
+                            // *(Warpzone fork)* the Build card's quantity menu.
+                            crate::app::input::cameo_menu::apply_hud(state, &id, &action);
+                        }
                         crate::app::mobile_hud::HudStep::Action(dispatch) => {
                             if let Some(kind) =
                                 crate::app::in_game_dispatch::apply_mobile_hud_dispatch(
@@ -863,6 +869,19 @@ impl App {
             if still_in_game && simulation_allowed {
                 main_tick_admitted =
                     sim_tick_driver::advance_in_game_runtime(state, scenario_now_ms, false);
+                // *(Warpzone fork)* A spectator more than two
+                // seconds behind the players plays extra frames, within a
+                // budget that keeps the window responsive.
+                let started = std::time::Instant::now();
+                while crate::app::warpzone::spectator_backlog(state)
+                    > 2 * crate::app::types::SIM_TICK_HZ as usize
+                    && started.elapsed() < std::time::Duration::from_millis(12)
+                {
+                    if sim_tick_driver::advance_in_game_runtime_exact_step(state).is_err() {
+                        break;
+                    }
+                    main_tick_admitted = true;
+                }
             }
             return RuntimeServiceResult {
                 main_tick_admitted,
@@ -930,7 +949,13 @@ impl App {
                             ElementState::Released,
                         );
                     }
-                    crate::app::mobile_hud::HudStep::Action(dispatch) => {
+                    crate::app::mobile_hud::HudStep::Action(
+                            crate::app::mobile_hud::HudDispatch::CameoMenu { id, action },
+                        ) => {
+                            // *(Warpzone fork)* the Build card's quantity menu.
+                            crate::app::input::cameo_menu::apply_hud(state, &id, &action);
+                        }
+                        crate::app::mobile_hud::HudStep::Action(dispatch) => {
                         if let Some(kind) =
                             crate::app::in_game_dispatch::apply_mobile_hud_dispatch(
                                 &mut state.platform,
@@ -4042,6 +4067,48 @@ impl App {
                 offset_px,
             );
         }
+        if *state.frontend.chrome.screen() == GameScreen::InGame {
+            // *(Warpzone fork)* the warp menu over the dimmed match,
+            // after the screen shake: its touch buttons stay where touches land.
+            // Else the spectator's statistics and the profiler.
+            let (panel_w, panel_h) = (
+                output.texture.width() as f32,
+                output.texture.height() as f32,
+            );
+            let mut panels = crate::app::warpzone::overlay_panels(state, panel_w, panel_h);
+            // *(Warpzone fork)* the switch status line, below the
+            // panels. The network, pause and replay notices are message rows
+            // (`input::messages::show_status_notices`).
+            if let Some(text) = crate::app::warpzone::overlay_text() {
+                panels.push(crate::app::warpzone::panel_overlay::OverlayPanel {
+                    quads: Vec::new(),
+                    images: Vec::new(),
+                    over_quads: Vec::new(),
+                    texts: vec![crate::app::warpzone::panel_overlay::PanelText {
+                        x: 8.0,
+                        y: (crate::app::warpzone::panels_bottom_px() + 4.0).max(8.0),
+                        text,
+                        rgb: [1.0, 1.0, 0.25],
+                    }],
+                    scale: 1.0,
+                    canvas: None,
+                });
+            }
+            crate::app::warpzone::panel_overlay::encode(
+                &state.renderer.gpu,
+                &state.renderer.batch_renderer,
+                &mut encoder,
+                &output.texture,
+                &state.renderer.bit_font,
+                &panels,
+                state
+                    .match_state
+                    .match_presentation
+                    .atlases()
+                    .sidebar_cameo_atlas()
+                    .map(|atlas| &atlas.texture),
+            );
+        }
         let rules = crate::app::shell_rules::active_rules(
             crate::app::shell_rules::RulesSource::of(
                 state.frontend.chrome.shell_route(),
@@ -4405,6 +4472,18 @@ impl App {
                 .match_state
                 .network_quality
                 .record_present(presented_at);
+            // *(VERA, Warpzone fork)* Android: a smaller surface
+            // where the GPU misses frames.
+            crate::app::warpzone::render_size::record_present(
+                presented_at,
+                crate::app::match_runtime::network_match::game_frame_ms(
+                    &state.platform.frame_pacer,
+                    state.match_state.live_network.as_ref(),
+                    &state.match_state.sim_runtime,
+                ),
+            );
+        } else {
+            crate::app::warpzone::render_size::reset();
         }
         if let Some(completed) = state
             .match_state

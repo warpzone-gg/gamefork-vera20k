@@ -232,9 +232,62 @@ pub struct LiveCommandSession {
     current: Option<CurrentFrame>,
     last_service: Option<UdpServiceReport>,
     sequenced: Option<sequenced::SequencedSession>,
+    /// *(Warpzone fork)* The first frame: 0, or the frame of a
+    /// saved match every peer restored before its first visit.
+    start_frame: u32,
 }
 
 impl LiveCommandSession {
+    /// *(Warpzone fork)* Every peer restored the same saved frame:
+    /// the lockstep starts there instead of at 0. Only before the first frame.
+    pub fn set_start_frame(&mut self, frame: u32) -> bool {
+        if self.current.is_some() || self.sequenced.is_some() {
+            return false;
+        }
+        self.start_frame = frame;
+        true
+    }
+
+    /// *(Warpzone fork)* The LAN scope gameplay runs under.
+    pub fn lan_scope(&self) -> Option<crate::net::lan_messages::SessionScope> {
+        self.transport.lan_scope()
+    }
+
+    /// *(Warpzone fork)* A load while the match runs: every peer
+    /// executed the same load event at the same frame and restored the same
+    /// save. The same peers start a fresh session at the save's `frame` over
+    /// fresh channels under `scope` (derived alike on every peer), so nothing
+    /// of the abandoned timeline crosses over. Relay (sequenced) matches have
+    /// no LAN scope and cannot restart this way.
+    pub fn restarted_at(
+        self,
+        frame: u32,
+        scope: crate::net::lan_messages::SessionScope,
+    ) -> Result<Self, LiveCommandError> {
+        if self.sequenced.is_some() {
+            return Err(LiveCommandError::Failed);
+        }
+        let mut present: Vec<i8> = self
+            .transport
+            .connections()
+            .peers()
+            .filter_map(|(id, _)| i8::try_from(id).ok())
+            .collect();
+        present.push(self.local_house);
+        let agreement = self.startup.agreement().resumed(&present)?;
+        let (local_house, seed, mode) = (self.local_house, self.initial_seed, self.mode);
+        let rate =
+            NonZeroU32::new(u32::from(agreement.send_rate())).ok_or(LiveCommandError::Failed)?;
+        let mut transport = self.transport;
+        transport.renew_lan_scope(scope).map_err(|error| {
+            log::warn!("Match restart: {error}");
+            LiveCommandError::Failed
+        })?;
+        let mut live = Self::new(agreement, transport, local_house, seed, rate, mode, None)?;
+        live.start_frame = frame;
+        Ok(live)
+    }
+
     /// `clock` is [`relay_clock`]'s answer for this match, the one the
     /// installed timing already follows.
     pub fn new(
@@ -303,6 +356,7 @@ impl LiveCommandSession {
             current: None,
             last_service: None,
             sequenced,
+            start_frame: 0,
         })
     }
 
@@ -929,9 +983,9 @@ impl LiveCommandSession {
         }
         match self.current {
             None => {
-                if context.frame != 0 {
+                if context.frame != self.start_frame {
                     return Err(LiveCommandError::FrameSequence {
-                        expected: 0,
+                        expected: self.start_frame,
                         actual: context.frame,
                     });
                 }
@@ -1002,7 +1056,8 @@ impl LiveCommandSession {
                         return Ok(NetworkQueuePass::Waiting);
                     }
                     self.startup.release();
-                    self.exchange.finish_initial_barrier();
+                    self.exchange
+                        .finish_initial_barrier(self.start_frame as i32);
                     //647B2E/647B32: only a successful initial wait clears
                     //manager response histories, after the peer-frame clear.
                     self.transport.reset_response_time(true);
@@ -1078,7 +1133,7 @@ impl LiveCommandSession {
                             );
                             return Ok(self.finish(NetworkQueuePass::SkipDispatch));
                         }
-                        SendPoll::Complete { .. } if context.frame == 0 => {
+                        SendPoll::Complete { .. } if context.frame == self.start_frame => {
                             return Ok(self.finish(NetworkQueuePass::SkipDispatch));
                         }
                         SendPoll::Complete { .. } => {
