@@ -69,7 +69,7 @@ jobs:
           set -euo pipefail
           rustup show active-toolchain || rustup toolchain install stable
           case "${{ matrix.platform }}" in
-            linux) sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config ;;
+            linux) sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config ;;
             windows) sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
                      rustup target add x86_64-pc-windows-gnu ;;
             macos) rustup target add aarch64-apple-darwin x86_64-apple-darwin ;;

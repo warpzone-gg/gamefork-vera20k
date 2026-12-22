@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- (Warpzone fork) a build card's quantity menu and the team buttons. -->
+<resources>
+    <string name="hud_menu_build_1">1 bauen</string>
+    <string name="hud_menu_build_5">5 bauen</string>
+    <string name="hud_menu_build_10">10 bauen</string>
+    <string name="hud_menu_endless">Endlos bauen</string>
+    <string name="hud_menu_hold">Anhalten</string>
+    <string name="hud_menu_cancel">Alle abbrechen</string>
+    <string name="hud_team_new">Neues Team aus der Auswahl</string>
+</resources>
