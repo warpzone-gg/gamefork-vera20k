@@ -50,8 +50,10 @@ jobs:
             os: ubuntu-22.04
           - platform: windows
             os: ubuntu-24.04
+          # Intel: hosted arm64 Macs are often out of capacity; it builds
+          # both architectures.
           - platform: macos
-            os: macos-15
+            os: macos-15-intel
     runs-on: ${{ matrix.os }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
