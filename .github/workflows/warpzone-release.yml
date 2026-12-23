@@ -228,6 +228,10 @@ jobs:
           if curl -fsS "$WARPZONE_SERVER/api/v1/games/vera20k/releases/$VERSION" > /dev/null 2>&1; then
             echo "vera20k $VERSION is already on warpzone.gg"; exit 0
           fi
+          # wz before 0.3.83 refuses the descriptor key `plays`.
+          if [ "$(printf '%s\n' 0.3.83 "$WZ_VERSION" | sort -V | head -1)" != 0.3.83 ]; then
+            sed -i '/^plays = /d' packaging/warpzone/vera20k.toml
+          fi
           "$RUNNER_TEMP/$f" publish vera20k "$VERSION" --prerelease --notes notes.md \
             --descriptor packaging/warpzone/vera20k.toml \
             assets/vera20k-*-linux-x86_64.tar.gz assets/vera20k-*-windows-x86_64.zip \
